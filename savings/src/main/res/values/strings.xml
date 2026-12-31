@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">LyangSavings</string>
+    <string name="hello_user">Chào,</string>
+    <string name="savings">Tiết kiệm</string>
+    <string name="my_accounts">Tài khoản của tôi</string>
+    <string name="see_all">Xem tất cả</string>
+    <string name="total_balance">Tổng tài sản</string>
+    <string name="expected_interest">Lãi dự kiến</string>
+    <string name="new_account">Thêm sổ mới</string>
+    <string name="select_bank">Chọn ngân hàng</string>
+    <string name="owner_name">Tên chủ sổ</string>
+    <string name="owner_name_placeholder">Nhập họ tên</string>
+    <string name="principal_amount">Số tiền gửi (VND)</string>
+    <string name="interest_rate">Lãi suất (%)</string>
+    <string name="term_months">Kỳ hạn (Tháng)</string>
+    <string name="deposit_date">Ngày gửi</string>
+    <string name="renewal_option">Tùy chọn tái tục</string>
+    <string name="renewal_principal_interest">Gốc và Lãi</string>
+    <string name="renewal_principal_only">Chỉ Gốc</string>
+    <string name="renewal_none">Không tái tục (Tất toán)</string>
+    <string name="save_account">Lưu sổ tiết kiệm</string>
+    <string name="estimated_interest">Tiền lãi ước tính</string>
+    <string name="maturity_date">Ngày đáo hạn</string>
+    <string name="maturity_label">Đáo hạn:</string>
+    <string name="onboarding_title">Kiểm soát tài chính\nthông minh hơn</string>
+    <string name="onboarding_desc">Quản lý sổ tiết kiệm một cách bình tĩnh: theo dõi lãi suất, kỳ hạn và mục tiêu trong một luồng sạch sẽ.</string>
+    <string name="continue_btn">Tiếp tục</string>
+    <string name="skip_btn">Bỏ qua</string>
+    <string name="home_nav">Trang chủ</string>
+    <string name="all_accounts_nav">Tất cả sổ</string>
+</resources>
