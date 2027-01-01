@@ -125,7 +125,11 @@ fun DashboardScreen(
                         radius = 700f
                     )
                 )
-        )
+        ) {
+            com.lyang.savings.ui.components.ThemedPageBackdrop(
+                theme = com.lyang.savings.ui.components.PageBackdropTheme.DASHBOARD_HERO
+            )
+        }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -707,14 +711,20 @@ private fun StackedBankAllocationBar(
     val sorted = remember(distribution) {
         distribution.entries.sortedByDescending { it.value.amount }
     }
+    var selectedBankName by remember(sorted) {
+        mutableStateOf(sorted.firstOrNull()?.key)
+    }
+    val selectedEntry = remember(sorted, selectedBankName) {
+        sorted.find { it.key == selectedBankName } ?: sorted.firstOrNull()
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -722,69 +732,171 @@ private fun StackedBankAllocationBar(
             ) {
                 Text(
                     text = "Tỷ trọng ngân hàng",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = "${sorted.size} ngân hàng",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Single sleek 1-line stacked horizontal bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(12.dp)
-                    .clip(CircleShape),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                sorted.forEach { (bankName, info) ->
-                    val weight = info.percentage.toFloat().coerceAtLeast(3f)
-                    Box(
-                        modifier = Modifier
-                            .weight(weight)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(getBankColor(bankName, isDark))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        text = "${sorted.size} ngân hàng",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Compact horizontal legend chips
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                sorted.forEach { (bankName, info) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(getBankColor(bankName, isDark), CircleShape)
+                // Interactive Donut Pie Chart
+                Box(
+                    modifier = Modifier.size(144.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(sorted) {
+                                detectTapGestures { tapOffset ->
+                                    val centerX = size.width / 2f
+                                    val centerY = size.height / 2f
+                                    val dx = tapOffset.x - centerX
+                                    val dy = tapOffset.y - centerY
+                                    val dist = sqrt(dx * dx + dy * dy)
+                                    val outerR = minOf(centerX, centerY)
+                                    if (dist in (outerR * 0.35f)..outerR) {
+                                        var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat() + 90f
+                                        if (angle < 0f) angle += 360f
+                                        var running = 0f
+                                        for (entry in sorted) {
+                                            val sweep = (entry.value.percentage / 100.0 * 360.0).toFloat()
+                                            if (angle in running..(running + sweep)) {
+                                                selectedBankName = entry.key
+                                                break
+                                            }
+                                            running += sweep
+                                        }
+                                    }
+                                }
+                            }
+                    ) {
+                        val gapDegrees = if (sorted.size > 1) 2.5f else 0f
+                        var startAngle = -90f
+                        val baseStroke = 20.dp.toPx()
+                        val selectedStroke = 25.dp.toPx()
+                        val inset = selectedStroke / 2f + 2.dp.toPx()
+                        val arcSize = androidx.compose.ui.geometry.Size(
+                            size.width - inset * 2f,
+                            size.height - inset * 2f
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = bankName,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (hideBalance) "${info.percentage.toInt()}%"
-                            else "${info.percentage.toInt()}% (${formatCompactVnd(info.amount)})",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        val topLeft = Offset(inset, inset)
+
+                        sorted.forEach { (bankName, info) ->
+                            val rawSweep = (info.percentage / 100.0 * 360.0).toFloat()
+                            val sweep = (rawSweep - gapDegrees).coerceAtLeast(2f)
+                            val isSelected = bankName == selectedEntry?.key
+                            val sliceColor = getBankColor(bankName, isDark)
+                            drawArc(
+                                color = if (isSelected) sliceColor else sliceColor.copy(alpha = 0.72f),
+                                startAngle = startAngle,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(
+                                    width = if (isSelected) selectedStroke else baseStroke,
+                                    cap = StrokeCap.Butt
+                                )
+                            )
+                            startAngle += rawSweep
+                        }
+                    }
+
+                    // Center Selected Bank Readout
+                    if (selectedEntry != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        ) {
+                            Text(
+                                text = selectedEntry.key,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = getBankColor(selectedEntry.key, isDark),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${String.format(Locale.US, "%.1f", selectedEntry.value.percentage)}%",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (hideBalance) "••••" else formatCompactVnd(selectedEntry.value.amount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Interactive Legend List
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    sorted.take(5).forEach { (bankName, info) ->
+                        val isSelected = bankName == selectedEntry?.key
+                        val sliceColor = getBankColor(bankName, isDark)
+                        Surface(
+                            onClick = { selectedBankName = bankName },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) sliceColor.copy(alpha = 0.12f) else Color.Transparent,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .background(sliceColor, CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = bankName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = "${info.percentage.toInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) sliceColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1771,8 +1883,8 @@ fun BankDistributionSection(
 @Composable
 fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
     val formatter = remember { DecimalFormat("#,###") }
-    val dateFormatter = remember { SimpleDateFormat("dd/MM/yyyy", Locale("vi", "VN")) }
-    val isDark = isSystemInDarkTheme()
+    val dateFormatter = remember { SimpleDateFormat("dd/MM/yy", Locale("vi", "VN")) }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val progress = DateUtils.calculateDayProgress(data.account.depositDate, data.account.maturityDate)
     val remainingDays = DateUtils.remainingDaysUntil(data.account.maturityDate).coerceAtLeast(0L)
     val isMatured = DateUtils.isMatured(data.account.maturityDate) && !data.account.isSettled
@@ -1783,131 +1895,179 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
             color = if (isMatured) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-            else MaterialTheme.colorScheme.outlineVariant
+            else bankColor.copy(alpha = if (isDark) 0.24f else 0.16f)
         )
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            bankColor.copy(alpha = if (isDark) 0.11f else 0.055f),
+                            Color.Transparent
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(620f, 340f)
+                    )
+                )
+        ) {
+            // Oversized Transparent Bank Logo Watermark Background
+            if (!data.bank.logoUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = data.bank.logoUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    alpha = if (isDark) 0.11f else 0.085f,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(132.dp)
+                        .offset(x = 18.dp, y = 16.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(bankColor.copy(alpha = 0.1f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
                     ) {
-                        AsyncImage(
-                            model = data.bank.logoUrl,
-                            contentDescription = data.bank.shortName,
-                            modifier = Modifier.size(30.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = data.bank.shortName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val subtitle = buildString {
-                            if (data.account.ownerName.isNotEmpty()) {
-                                append(data.account.ownerName)
-                                append(" · ")
+                        Surface(
+                            modifier = Modifier.size(38.dp),
+                            shape = RoundedCornerShape(11.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, bankColor.copy(alpha = 0.2f))
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                AsyncImage(
+                                    model = data.bank.logoUrl,
+                                    contentDescription = data.bank.shortName,
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
-                            append("${data.account.interestRate}%/năm")
                         }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = data.bank.shortName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = bankColor.copy(alpha = 0.14f)
+                                ) {
+                                    Text(
+                                        text = "${data.account.interestRate}% · ${data.account.termMonths}T",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = bankColor,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            if (data.account.ownerName.isNotEmpty() || data.account.accountNumber.isNotEmpty()) {
+                                val meta = listOf(data.account.ownerName, data.account.accountNumber)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                                Text(
+                                    text = meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    val (badgeText, badgeBg, badgeFg) = when {
+                        data.account.isSettled -> Triple("Đã tất toán", Success.copy(alpha = 0.14f), Success)
+                        isMatured -> Triple("Đã đáo hạn", Error.copy(alpha = 0.14f), Error)
+                        remainingDays <= 7 -> Triple("Còn $remainingDays ngày", Error.copy(alpha = 0.12f), Error)
+                        remainingDays < 30 -> Triple("Còn $remainingDays ngày", Warning.copy(alpha = 0.15f), Warning)
+                        else -> Triple("Còn $remainingDays ngày", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = badgeBg
+                    ) {
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                val (badgeText, badgeBg, badgeFg) = when {
-                    data.account.isSettled -> Triple("Đã tất toán", Success.copy(alpha = 0.12f), Success)
-                    isMatured -> Triple("Đã đáo hạn", Error.copy(alpha = 0.12f), Error)
-                    remainingDays < 30 -> Triple("Còn $remainingDays ngày", Warning.copy(alpha = 0.14f), Warning)
-                    else -> Triple("Còn $remainingDays ngày", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = badgeBg
+                Text(
+                    text = "${formatter.format(data.account.principalAmount)} đ",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Column {
-                    Text(
-                        text = "${formatter.format(data.account.principalAmount)} đ",
-                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "+${formatter.format(data.account.expectedInterest)} đ lãi dự kiến",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "${dateFormatter.format(Date(data.account.depositDate))} → ${dateFormatter.format(Date(data.account.maturityDate))}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Text(
-                    text = "Đáo hạn ${dateFormatter.format(Date(data.account.maturityDate))}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-            ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(if (isMatured || data.account.isSettled) 1f else progress)
-                        .fillMaxHeight()
+                        .fillMaxWidth()
+                        .height(5.dp)
                         .clip(CircleShape)
-                        .background(bankColor)
-                )
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (isMatured || data.account.isSettled) 1f else progress)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(bankColor)
+                    )
+                }
             }
         }
     }

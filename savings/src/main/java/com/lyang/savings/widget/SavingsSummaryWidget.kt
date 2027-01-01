@@ -127,7 +127,7 @@ private fun EmeraldGlassWidgetContent(
             .fillMaxSize()
             .background(ImageProvider(R.drawable.widget_bg_emerald_glass))
             .clickable(actionStartActivity<MainActivity>())
-            .padding(14.dp)
+            .padding(horizontal = 14.dp, vertical = 11.dp)
     ) {
         // 1. Top Row: Rounded Piggy Logo + Active Count Badge | Eye Toggle + Quick Add (+)
         Row(
@@ -143,21 +143,21 @@ private fun EmeraldGlassWidgetContent(
                     contentDescription = "Lyang Savings",
                     contentScale = ContentScale.Crop,
                     modifier = GlanceModifier
-                        .size(24.dp)
-                        .cornerRadius(7.dp)
+                        .size(22.dp)
+                        .cornerRadius(6.dp)
                 )
-                Spacer(modifier = GlanceModifier.width(8.dp))
+                Spacer(modifier = GlanceModifier.width(7.dp))
                 Box(
                     modifier = GlanceModifier
                         .background(ImageProvider(R.drawable.widget_pill_emerald))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "$activeCount sổ",
                         style = TextStyle(
                             color = ColorProvider(emeraldGlow),
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1
@@ -168,7 +168,7 @@ private fun EmeraldGlassWidgetContent(
             // Eye privacy toggle button
             Box(
                 modifier = GlanceModifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .background(ImageProvider(R.drawable.widget_btn_glass))
                     .clickable(actionRunCallback<ToggleWidgetPrivacyAction>()),
                 contentAlignment = Alignment.Center
@@ -178,7 +178,7 @@ private fun EmeraldGlassWidgetContent(
                         if (hideBalance) R.drawable.ic_widget_eye_off else R.drawable.ic_widget_eye
                     ),
                     contentDescription = if (hideBalance) "Hiện số dư" else "Ẩn số dư",
-                    modifier = GlanceModifier.size(16.dp)
+                    modifier = GlanceModifier.size(14.dp)
                 )
             }
 
@@ -187,7 +187,7 @@ private fun EmeraldGlassWidgetContent(
             // Quick Add (+) button -> opens Add Account directly
             Box(
                 modifier = GlanceModifier
-                    .size(30.dp)
+                    .size(26.dp)
                     .background(ImageProvider(R.drawable.widget_btn_primary))
                     .clickable(actionStartIntentActivity(addAccountIntent)),
                 contentAlignment = Alignment.Center
@@ -195,37 +195,37 @@ private fun EmeraldGlassWidgetContent(
                 Image(
                     provider = ImageProvider(R.drawable.ic_widget_add),
                     contentDescription = "Mở sổ mới",
-                    modifier = GlanceModifier.size(16.dp)
+                    modifier = GlanceModifier.size(14.dp)
                 )
             }
         }
 
-        Spacer(modifier = GlanceModifier.height(10.dp))
+        Spacer(modifier = GlanceModifier.height(6.dp))
 
-        // 2. Middle: Big Crisp Balance + Daily Interest Emerald Pill
+        // 2. Middle: Crisp Balance + Compact Daily Interest Emerald Pill
         Text(
             text = if (hideBalance) "•••••••• đ" else "${formatter.format(totalBalance)} đ",
             style = TextStyle(
                 color = ColorProvider(textWhite),
-                fontSize = 23.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             ),
             maxLines = 1
         )
 
-        Spacer(modifier = GlanceModifier.height(5.dp))
+        Spacer(modifier = GlanceModifier.height(3.dp))
 
         Box(
             modifier = GlanceModifier
                 .background(ImageProvider(R.drawable.widget_pill_emerald))
-                .padding(horizontal = 9.dp, vertical = 3.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (hideBalance) "+•••• / ngày" else "+${formatCompactWidgetVnd(dailyInterest)} / ngày",
                 style = TextStyle(
                     color = ColorProvider(emeraldGlow),
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
                 ),
                 maxLines = 1
@@ -233,9 +233,8 @@ private fun EmeraldGlassWidgetContent(
         }
 
         Spacer(modifier = GlanceModifier.defaultWeight())
-        Spacer(modifier = GlanceModifier.height(8.dp))
 
-        // 3. Bottom: 2 Frosted Glass Split Cards
+        // 3. Bottom: 2 Compact Frosted Glass Split Cards (fits cleanly in 4x2 without clipping)
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -245,23 +244,22 @@ private fun EmeraldGlassWidgetContent(
                 modifier = GlanceModifier
                     .defaultWeight()
                     .background(ImageProvider(R.drawable.widget_pill_glass))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "Lãi đã tích lũy",
                     style = TextStyle(
                         color = ColorProvider(textSoft),
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
                     text = if (hideBalance) "+••••" else "+${formatCompactWidgetVnd(accruedInterest)}",
                     style = TextStyle(
                         color = ColorProvider(emeraldGlow),
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1
@@ -275,18 +273,17 @@ private fun EmeraldGlassWidgetContent(
                 modifier = GlanceModifier
                     .defaultWeight()
                     .background(ImageProvider(R.drawable.widget_pill_glass))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
+                    .padding(horizontal = 9.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = "Đáo hạn gần nhất",
                     style = TextStyle(
                         color = ColorProvider(textSoft),
-                        fontSize = 10.sp,
+                        fontSize = 9.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     maxLines = 1
                 )
-                Spacer(modifier = GlanceModifier.height(2.dp))
                 val nextLabel = when {
                     !hasNext -> "Chưa có sổ"
                     nextDaysLeft <= 0L -> "$nextBank · Hôm nay"
@@ -296,7 +293,7 @@ private fun EmeraldGlassWidgetContent(
                     text = nextLabel,
                     style = TextStyle(
                         color = ColorProvider(textWhite),
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     maxLines = 1

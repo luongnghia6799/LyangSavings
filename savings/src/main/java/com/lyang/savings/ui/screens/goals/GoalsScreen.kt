@@ -85,6 +85,9 @@ fun GoalsScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
+        com.lyang.savings.ui.components.ThemedPageBackdrop(
+            theme = com.lyang.savings.ui.components.PageBackdropTheme.GOALS
+        )
         Scaffold(
             containerColor = Color.Transparent
         ) { padding ->

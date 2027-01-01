@@ -99,6 +99,10 @@ fun AllAccountsScreen(
         )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+    com.lyang.savings.ui.components.ThemedPageBackdrop(
+        theme = com.lyang.savings.ui.components.PageBackdropTheme.ACCOUNTS
+    )
     Scaffold(
         containerColor = Color.Transparent,
         floatingActionButton = {
@@ -456,6 +460,7 @@ fun AllAccountsScreen(
                 }
             }
         }
+    }
     }
 }
 

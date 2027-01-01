@@ -380,6 +380,10 @@ fun MeScreen(
         )
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
+    com.lyang.savings.ui.components.ThemedPageBackdrop(
+        theme = com.lyang.savings.ui.components.PageBackdropTheme.PROFILE
+    )
     Scaffold(
         containerColor = Color.Transparent
     ) { padding ->
@@ -627,6 +631,7 @@ fun MeScreen(
                 }
             }
         }
+    }
     }
 }
 
