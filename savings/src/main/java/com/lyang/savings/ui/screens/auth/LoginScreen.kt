@@ -112,12 +112,20 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Floating transparent logo
-            Image(
-                painter = painterResource(id = R.drawable.app_logo),
-                contentDescription = "Lyang Savings",
-                modifier = Modifier.size(104.dp)
-            )
+            // Rounded app logo
+            Surface(
+                modifier = Modifier.size(104.dp),
+                shape = RoundedCornerShape(28.dp),
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo),
+                    contentDescription = "Lyang Savings",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 

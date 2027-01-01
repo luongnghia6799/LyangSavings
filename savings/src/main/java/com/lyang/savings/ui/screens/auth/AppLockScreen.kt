@@ -119,11 +119,19 @@ fun AppLockScreen(
                         )
                     }
                 } else {
-                    Image(
-                        painter = painterResource(id = R.drawable.app_logo),
-                        contentDescription = "Lyang Savings",
-                        modifier = Modifier.size(104.dp)
-                    )
+                    Surface(
+                        modifier = Modifier.size(104.dp),
+                        shape = RoundedCornerShape(28.dp),
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f))
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.app_logo),
+                            contentDescription = "Lyang Savings",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
 
