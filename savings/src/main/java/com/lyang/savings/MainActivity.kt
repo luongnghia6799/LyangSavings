@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
@@ -144,6 +145,21 @@ class MainActivity : FragmentActivity() {
 
                 val startDest = remember {
                     if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) "main" else "login"
+                }
+
+                // Handle deep link from Home Screen Widget (e.g., Quick Add '+' button)
+                val widgetRoute = remember {
+                    intent?.getStringExtra(com.lyang.savings.widget.SavingsSummaryWidget.EXTRA_OPEN_ROUTE)
+                }
+                var handledWidgetRoute by remember { androidx.compose.runtime.mutableStateOf(false) }
+                LaunchedEffect(isAppLocked.value, widgetRoute) {
+                    if (!isAppLocked.value && !handledWidgetRoute && !widgetRoute.isNullOrBlank()) {
+                        if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
+                            handledWidgetRoute = true
+                            intent?.removeExtra(com.lyang.savings.widget.SavingsSummaryWidget.EXTRA_OPEN_ROUTE)
+                            navController.navigate(widgetRoute)
+                        }
+                    }
                 }
 
                 // Pager State for swiping between tabs
