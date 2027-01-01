@@ -469,457 +469,359 @@ fun AddEditAccountScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-    Scaffold(
-        containerColor = Color.Transparent,
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp)
-            ) { data ->
-                MinimalSnackbar(data)
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(
-                    top = padding.calculateTopPadding() + 12.dp,
-                    bottom = 36.dp,
-                    start = 20.dp,
-                    end = 20.dp
+    var showExtraDetails by remember(isNewAccount) {
+        mutableStateOf(
+            !isNewAccount && (
+                uiState.ownerName.isNotBlank() ||
+                    uiState.accountNumber.isNotBlank() ||
+                    uiState.note.isNotBlank() ||
+                    !uiState.receiptImageUri.isNullOrBlank()
                 )
-        ) {
-            // Minimal Header
-            Box(modifier = Modifier.fillMaxWidth()) {
+        )
+    }
+
+    val principalDouble = uiState.principalAmount.toDoubleOrNull() ?: 0.0
+    val rateDouble = uiState.interestRate.toDoubleOrNull() ?: 0.0
+    val totalPayout = principalDouble + uiState.expectedInterest
+    val dailyEarn = (principalDouble * (rateDouble / 100.0)) / 365.0
+    val monthlyEarn = (principalDouble * (rateDouble / 100.0)) / 12.0
+    val remainingDays = DateUtils.remainingDaysUntil(uiState.maturityDate)
+    val dayProgress = DateUtils.calculateDayProgress(uiState.depositDate, uiState.maturityDate)
+    val accruedSoFar = uiState.expectedInterest * dayProgress
+    val isMaturedNow = !isNewAccount && !uiState.isSettled && DateUtils.isMatured(uiState.maturityDate)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        com.lyang.savings.ui.components.ThemedPageBackdrop(
+            theme = com.lyang.savings.ui.components.PageBackdropTheme.ACCOUNTS
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                ) { data ->
+                    MinimalSnackbar(data)
+                }
+            },
+            bottomBar = {
+                // Sticky Bottom Save Bar
                 Surface(
-                    onClick = onBackClick,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .size(42.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Quay lại",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Text(
-                    text = if (isNewAccount) "Thêm sổ mới" else "Chi tiết & chỉnh sửa",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Settled Banner if already settled
-            if (!isNewAccount && uiState.isSettled) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Success.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, Success.copy(alpha = 0.25f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(SolarIcons.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Sổ tiết kiệm này đã được tất toán",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Success
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-            }
-
-            // Live Smart Profit Summary Card at top when editing or once calculated
-            if (uiState.expectedInterest > 0) {
-                val principal = uiState.principalAmount.toDoubleOrNull() ?: 0.0
-                val rate = uiState.interestRate.toDoubleOrNull() ?: 0.0
-                val totalPayout = principal + uiState.expectedInterest
-                val dailyEarn = (principal * (rate / 100.0)) / 365.0
-                val monthlyEarn = (principal * (rate / 100.0)) / 12.0
-                val remainingDays = DateUtils.remainingDaysUntil(uiState.maturityDate)
-                val dayProgress = DateUtils.calculateDayProgress(uiState.depositDate, uiState.maturityDate)
-                val accruedSoFar = uiState.expectedInterest * dayProgress
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF0E1419),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(SolarIcons.TrendingUp, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "TỔNG NHẬN KHI ĐÁO HẠN",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.6f),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFF10B981).copy(alpha = 0.16f)
-                            ) {
-                                Text(
-                                    text = when {
-                                        uiState.isSettled -> "Đã tất toán"
-                                        remainingDays <= 0 -> "Đã đáo hạn"
-                                        else -> "Còn $remainingDays ngày"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF10B981),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        Text(
-                            text = "${formatter.format(totalPayout)} đ",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = "Lãi dự kiến: +${formatter.format(uiState.expectedInterest)} đ · Đáo hạn ${sdf.format(Date(uiState.maturityDate))}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFF10B981)
-                        )
-
-                        if (!isNewAccount) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Lãi đã sinh: +${formatter.format(accruedSoFar)} đ",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.65f)
-                                )
-                                Text(
-                                    text = "${(dayProgress * 100).toInt()}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(dayProgress)
-                                        .fillMaxHeight()
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF10B981))
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Color.White.copy(alpha = 0.06f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text("Lãi / ngày", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
-                                    Text("+${formatter.format(dailyEarn)} đ", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
-                                }
-                                Box(modifier = Modifier.width(1.dp).height(24.dp).background(Color.White.copy(alpha = 0.1f)))
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Text("Lãi / tháng", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
-                                    Text("+${formatter.format(monthlyEarn)} đ", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(18.dp))
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // Bank Selector Card
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel("Ngân hàng")
-                    Surface(
-                        onClick = onNavigateToBankList,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (uiState.selectedBankId != null && !uiState.selectedBankLogo.isNullOrEmpty()) {
-                                    AsyncImage(
-                                        model = uiState.selectedBankLogo,
-                                        contentDescription = uiState.selectedBankName,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        SolarIcons.Bank,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (uiState.selectedBankId != null) uiState.selectedBankName else "Chọn ngân hàng",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = if (uiState.selectedBankId != null) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (uiState.selectedBankId != null) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (uiState.selectedBankId == null) {
-                                    Text(
-                                        text = "Chạm để chọn từ danh sách",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                    )
-                                }
-                            }
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                MinimalInputField(
-                    value = uiState.ownerName,
-                    onValueChange = { viewModel.onEvent(AddEditEvent.OwnerNameChanged(it)) },
-                    label = "Người đứng tên",
-                    placeholder = "Nhập tên chủ sổ (tuỳ chọn)"
-                )
-
-                // Principal Amount + Smart Quick-Add Chips
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MinimalInputField(
-                        value = uiState.principalAmount,
-                        onValueChange = { newValue ->
-                            viewModel.onEvent(AddEditEvent.PrincipalChanged(newValue))
-                        },
-                        label = "Số tiền gửi",
-                        placeholder = "0",
-                        suffix = "đ",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isCurrency = true
-                    )
-
-                    Row(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
                     ) {
-                        val presets = listOf(
-                            "+10tr" to 10_000_000L,
-                            "+50tr" to 50_000_000L,
-                            "+100tr" to 100_000_000L,
-                            "+500tr" to 500_000_000L
-                        )
-                        presets.forEach { (label, delta) ->
-                            QuickPresetChip(label = label) {
-                                val current = uiState.principalAmount.toLongOrNull() ?: 0L
-                                viewModel.onEvent(AddEditEvent.PrincipalChanged((current + delta).toString()))
-                            }
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        MinimalInputField(
-                            value = uiState.interestRate,
-                            onValueChange = { viewModel.onEvent(AddEditEvent.InterestRateChanged(it)) },
-                            label = "Lãi suất",
-                            placeholder = "6.5",
-                            suffix = "%/năm",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f)) {
-                        MinimalInputField(
-                            value = uiState.termMonths,
-                            onValueChange = { viewModel.onEvent(AddEditEvent.TermChanged(it)) },
-                            label = "Kỳ hạn",
-                            placeholder = "6",
-                            suffix = "tháng",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        )
-                    }
-                }
-
-                // 1-Tap Term Presets
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(1, 3, 6, 9, 12, 18, 24).forEach { months ->
-                        val selected = uiState.termMonths == months.toString()
-                        QuickPresetChip(
-                            label = "${months}T",
-                            selected = selected
-                        ) {
-                            viewModel.onEvent(AddEditEvent.TermChanged(months.toString()))
-                        }
-                    }
-                }
-
-                // Deposit Date Picker
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel("Ngày gửi")
-                    Surface(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Row(
+                        Button(
+                            onClick = { viewModel.onEvent(AddEditEvent.SaveAccount) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 15.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            enabled = (uiState.selectedBankId != null) && uiState.principalAmount.isNotEmpty() && !uiState.isLoading
                         ) {
-                            Column {
-                                Text(
-                                    text = sdf.format(Date(uiState.depositDate)),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                if ((uiState.termMonths.toIntOrNull() ?: 0) > 0) {
+                            AnimatedContent(targetState = uiState.isLoading, label = "SaveLoading") { loading ->
+                                if (loading) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
                                     Text(
-                                        text = "Đáo hạn: ${sdf.format(Date(uiState.maturityDate))}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        text = if (isNewAccount) "Lưu sổ tiết kiệm" else "Cập nhật thay đổi",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
-                            Icon(
-                                SolarIcons.Calendar,
-                                contentDescription = "Chọn ngày",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(21.dp)
-                            )
                         }
                     }
                 }
-
-                // Renewal Options (Segmented Pill)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel("Phương thức tái tục")
-                    val options = listOf(
-                        RenewalOption.PRINCIPAL_AND_INTEREST to "Gốc + Lãi",
-                        RenewalOption.PRINCIPAL_ONLY to "Chỉ Gốc",
-                        RenewalOption.NONE to "Tất toán"
-                    )
-
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(
+                        top = padding.calculateTopPadding() + 10.dp,
+                        bottom = padding.calculateBottomPadding() + 24.dp,
+                        start = 20.dp,
+                        end = 20.dp
+                    ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Minimal Top Bar (Back | Pill Title | Delete icon when editing)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        onClick = onBackClick,
+                        modifier = Modifier.size(42.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = "Quay lại",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = if (isNewAccount) "Mở sổ tiết kiệm" else "Chi tiết sổ",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+
+                    if (!isNewAccount) {
+                        Surface(
+                            onClick = { if (!uiState.isLoading) showDeleteDialog = true },
+                            modifier = Modifier.size(42.dp),
+                            shape = CircleShape,
+                            color = Error.copy(alpha = 0.08f),
+                            border = BorderStroke(1.dp, Error.copy(alpha = 0.22f))
                         ) {
-                            options.forEach { (option, label) ->
-                                val isSelected = uiState.renewalOption == option
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    SolarIcons.Trash,
+                                    contentDescription = "Xóa sổ",
+                                    tint = Error,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(42.dp))
+                    }
+                }
+
+                // 1. LIVE BANK PASSBOOK HERO CARD (Revolut / Apple Card style)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    color = Color(0xFF062825),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF062825),
+                                        Color(0xFF0B4D44),
+                                        Color(0xFF0E1B1A)
+                                    ),
+                                    start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                    end = androidx.compose.ui.geometry.Offset(850f, 520f)
+                                )
+                            )
+                    ) {
+                        // Oversized Transparent Bank Logo Watermark inside Passbook
+                        if (!uiState.selectedBankLogo.isNullOrBlank()) {
+                            AsyncImage(
+                                model = uiState.selectedBankLogo,
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                alpha = 0.14f,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(152.dp)
+                                    .offset(x = 20.dp, y = 20.dp)
+                            )
+                        }
+
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            // Passbook Header: Bank chip + Status badge
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Surface(
-                                    onClick = { viewModel.onEvent(AddEditEvent.RenewalOptionChanged(option)) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                    border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+                                    onClick = onNavigateToBankList,
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        if (!uiState.selectedBankLogo.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = uiState.selectedBankLogo,
+                                                contentDescription = uiState.selectedBankName,
+                                                modifier = Modifier
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.White)
+                                            )
+                                            Spacer(modifier = Modifier.width(7.dp))
+                                        } else {
+                                            Icon(
+                                                SolarIcons.Bank,
+                                                contentDescription = null,
+                                                tint = Color(0xFF34D399),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                        }
+                                        Text(
+                                            text = if (uiState.selectedBankId != null) uiState.selectedBankName else "Chọn ngân hàng",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+
+                                val statusText = when {
+                                    isNewAccount -> if ((uiState.termMonths.toIntOrNull() ?: 0) > 0) "Kỳ hạn ${uiState.termMonths}T" else "Sổ mới"
+                                    uiState.isSettled -> "Đã tất toán"
+                                    remainingDays <= 0 -> "Đã đáo hạn"
+                                    else -> "Còn $remainingDays ngày"
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = when {
+                                        isMaturedNow -> Error.copy(alpha = 0.28f)
+                                        uiState.isSettled -> Success.copy(alpha = 0.26f)
+                                        else -> Color(0xFF34D399).copy(alpha = 0.2f)
+                                    }
+                                ) {
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMaturedNow) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(18.dp))
+
+                            Text(
+                                text = "TỔNG NHẬN KHI ĐÁO HẠN",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (totalPayout > 0) "${formatter.format(totalPayout)} đ" else "0 đ",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (uiState.expectedInterest > 0) {
+                                    "+${formatter.format(uiState.expectedInterest)} đ lãi · Đáo hạn ${sdf.format(Date(uiState.maturityDate))}"
+                                } else {
+                                    "Nhập số tiền, lãi suất & kỳ hạn để xem dự kiến"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color(0xFF34D399),
+                                fontWeight = FontWeight.Medium
+                            )
+
+                            if (!isNewAccount && uiState.expectedInterest > 0) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Đã sinh: +${formatter.format(accruedSoFar)} đ",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    )
+                                    Text(
+                                        text = "${(dayProgress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(5.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f))
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 11.dp),
-                                        contentAlignment = Alignment.Center
+                                            .fillMaxWidth(dayProgress)
+                                            .fillMaxHeight()
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF34D399))
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Glass 3-column mini metrics strip
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.1f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
+                                        Text("Lãi / ngày", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+                                        Text("+${formatter.format(dailyEarn)} đ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color(0xFF34D399), maxLines = 1)
+                                    }
+                                    Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.12f)))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("Lãi / tháng", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
+                                        Text("+${formatter.format(monthlyEarn)} đ", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                    }
+                                    Box(modifier = Modifier.width(1.dp).height(22.dp).background(Color.White.copy(alpha = 0.12f)))
+                                    Column(
+                                        modifier = Modifier.weight(0.8f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("Lãi suất", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.6f))
                                         Text(
-                                            text = label,
+                                            text = if (rateDouble > 0) "${uiState.interestRate}%" else "—",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            textAlign = TextAlign.Center
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
                                         )
                                     }
                                 }
@@ -928,57 +830,125 @@ fun AddEditAccountScreen(
                     }
                 }
 
-                // Link to Saving Goal (Section 2)
-                if (availableGoals.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FieldLabel("Liên kết mục tiêu")
+                // Quick Actions Strip right below Passbook (Rollover & Settle for active existing accounts)
+                if (!isNewAccount && !uiState.isSettled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Surface(
-                            onClick = { showGoalPickerDialog = true },
-                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { if (!uiState.isLoading) showRolloverDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selectedGoal != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
+                                Text(
+                                    text = if (isMaturedNow) "Tái tục ngay" else "Tái tục 1 chạm",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { if (!uiState.isLoading) showSettleDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = Success.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, Success.copy(alpha = 0.3f))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(SolarIcons.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
+                                Text(
+                                    text = "Tất toán",
+                                    color = Success,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. GROUPED CARD 1: THÔNG TIN CỐT LÕI
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = "THÔNG TIN GỬI TIẾT KIỆM",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        // Bank Selector Row
+                        Surface(
+                            onClick = onNavigateToBankList,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                            RoundedCornerShape(10.dp)
-                                        ),
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(MaterialTheme.colorScheme.surface),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        SolarIcons.Target,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    if (uiState.selectedBankId != null && !uiState.selectedBankLogo.isNullOrEmpty()) {
+                                        AsyncImage(
+                                            model = uiState.selectedBankLogo,
+                                            contentDescription = uiState.selectedBankName,
+                                            modifier = Modifier.size(26.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            SolarIcons.Bank,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = selectedGoal?.title ?: "Chưa liên kết mục tiêu",
+                                        text = if (uiState.selectedBankId != null) uiState.selectedBankName else "Chọn ngân hàng",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = if (selectedGoal != null) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selectedGoal != null) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (uiState.selectedBankId != null) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = if (selectedGoal != null) "Tự động cộng vào tiến độ mục tiêu"
-                                        else "Chạm để gắn sổ vào 1 mục tiêu tiết kiệm",
+                                        text = if (uiState.selectedBankId != null) "Chạm để đổi ngân hàng" else "Bắt buộc chọn từ danh sách",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -990,127 +960,368 @@ fun AddEditAccountScreen(
                                 )
                             }
                         }
-                    }
-                }
 
-                // Account Number & Personal Note (Section 1)
-                MinimalInputField(
-                    value = uiState.accountNumber,
-                    onValueChange = { viewModel.onEvent(AddEditEvent.AccountNumberChanged(it)) },
-                    label = "Số sổ / Mã tài khoản",
-                    placeholder = "VD: 0123456789 (tuỳ chọn)"
-                )
-
-                MinimalInputField(
-                    value = uiState.note,
-                    onValueChange = { viewModel.onEvent(AddEditEvent.NoteChanged(it)) },
-                    label = "Ghi chú",
-                    placeholder = "VD: Gửi online trên app ngân hàng, quỹ dự phòng..."
-                )
-
-                // Receipt / Savings Book Image Attachment (Section 1)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FieldLabel("Ảnh chụp sổ / Biên lai")
-                    if (uiState.receiptImageUri.isNullOrBlank()) {
-                        Surface(
-                            onClick = { receiptPickerLauncher.launch("image/*") },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        ) {
+                        // Principal Amount + Quick Chips
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MinimalInputField(
+                                value = uiState.principalAmount,
+                                onValueChange = { viewModel.onEvent(AddEditEvent.PrincipalChanged(it)) },
+                                label = "Số tiền gửi",
+                                placeholder = "0",
+                                suffix = "đ",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                isCurrency = true
+                            )
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .background(
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                                            RoundedCornerShape(10.dp)
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        SolarIcons.Camera,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Đính kèm ảnh sổ tiết kiệm",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "Lưu ảnh sổ giấy hoặc màn hình xác nhận để đối chiếu",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                listOf(
+                                    "+10tr" to 10_000_000L,
+                                    "+50tr" to 50_000_000L,
+                                    "+100tr" to 100_000_000L,
+                                    "+500tr" to 500_000_000L
+                                ).forEach { (label, delta) ->
+                                    QuickPresetChip(label = label) {
+                                        val current = uiState.principalAmount.toLongOrNull() ?: 0L
+                                        viewModel.onEvent(AddEditEvent.PrincipalChanged((current + delta).toString()))
+                                    }
                                 }
                             }
                         }
-                    } else {
+
+                        // Interest Rate & Term side by side
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                MinimalInputField(
+                                    value = uiState.interestRate,
+                                    onValueChange = { viewModel.onEvent(AddEditEvent.InterestRateChanged(it)) },
+                                    label = "Lãi suất",
+                                    placeholder = "6.0",
+                                    suffix = "%",
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                MinimalInputField(
+                                    value = uiState.termMonths,
+                                    onValueChange = { viewModel.onEvent(AddEditEvent.TermChanged(it)) },
+                                    label = "Kỳ hạn",
+                                    placeholder = "6",
+                                    suffix = "tháng",
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                            }
+                        }
+
+                        // 1-Tap Term Presets
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(1, 3, 6, 9, 12, 18, 24).forEach { months ->
+                                QuickPresetChip(
+                                    label = "${months}T",
+                                    selected = uiState.termMonths == months.toString()
+                                ) {
+                                    viewModel.onEvent(AddEditEvent.TermChanged(months.toString()))
+                                }
+                            }
+                        }
+
+                        // Deposit Date Row
                         Surface(
+                            onClick = { showDatePicker = true },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                AsyncImage(
-                                    model = uiState.receiptImageUri,
-                                    contentDescription = "Ảnh sổ tiết kiệm",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { showReceiptPreview = true }
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column {
                                     Text(
-                                        text = "Đã đính kèm ảnh sổ",
+                                        text = "Ngày gửi: ${sdf.format(Date(uiState.depositDate))}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
-                                    Text(
-                                        text = "Chạm vào ảnh để phóng to",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if ((uiState.termMonths.toIntOrNull() ?: 0) > 0) {
                                         Text(
-                                            text = "Đổi ảnh",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.clickable { receiptPickerLauncher.launch("image/*") }
+                                            text = "Đáo hạn dự kiến: ${sdf.format(Date(uiState.maturityDate))}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
-                                        Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Icon(
+                                    SolarIcons.Calendar,
+                                    contentDescription = "Chọn ngày",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 3. GROUPED CARD 2: TÁI TỤC & MỤC TIÊU
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = "TÁI TỤC & MỤC TIÊU",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+
+                        // Renewal Options Segmented Pill
+                        val options = listOf(
+                            RenewalOption.PRINCIPAL_AND_INTEREST to "Gốc + Lãi",
+                            RenewalOption.PRINCIPAL_ONLY to "Chỉ Gốc",
+                            RenewalOption.NONE to "Tất toán"
+                        )
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                options.forEach { (option, label) ->
+                                    val isSelected = uiState.renewalOption == option
+                                    Surface(
+                                        onClick = { viewModel.onEvent(AddEditEvent.RenewalOptionChanged(option)) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (availableGoals.isNotEmpty()) {
+                            Surface(
+                                onClick = { showGoalPickerDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selectedGoal != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(SolarIcons.Target, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Gỡ bỏ",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Error,
-                                            modifier = Modifier.clickable {
-                                                viewModel.onEvent(AddEditEvent.ReceiptImageSelected(null))
+                                            text = selectedGoal?.title ?: "Liên kết mục tiêu",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = if (selectedGoal != null) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selectedGoal != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (selectedGoal != null) "Tự động cộng vào tiến độ mục tiêu" else "Chạm để gắn sổ vào mục tiêu (tuỳ chọn)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. GROUPED CARD 3: THÔNG TIN MỞ RỘNG (Collapsible to keep screen super clean!)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showExtraDetails = !showExtraDetails },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "THÔNG TIN MỞ RỘNG",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Chủ sổ, số sổ, ghi chú & ảnh chụp biên lai",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = if (showExtraDetails) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        AnimatedVisibility(visible = showExtraDetails) {
+                            Column(
+                                modifier = Modifier.padding(top = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                MinimalInputField(
+                                    value = uiState.ownerName,
+                                    onValueChange = { viewModel.onEvent(AddEditEvent.OwnerNameChanged(it)) },
+                                    label = "Người đứng tên",
+                                    placeholder = "Nhập tên chủ sổ (tuỳ chọn)"
+                                )
+
+                                MinimalInputField(
+                                    value = uiState.accountNumber,
+                                    onValueChange = { viewModel.onEvent(AddEditEvent.AccountNumberChanged(it)) },
+                                    label = "Số sổ / Mã tài khoản",
+                                    placeholder = "VD: 0123456789 (tuỳ chọn)"
+                                )
+
+                                MinimalInputField(
+                                    value = uiState.note,
+                                    onValueChange = { viewModel.onEvent(AddEditEvent.NoteChanged(it)) },
+                                    label = "Ghi chú",
+                                    placeholder = "VD: Gửi online trên app ngân hàng..."
+                                )
+
+                                // Receipt Image Attachment
+                                if (uiState.receiptImageUri.isNullOrBlank()) {
+                                    Surface(
+                                        onClick = { receiptPickerLauncher.launch("image/*") },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(SolarIcons.Camera, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Text(
+                                                text = "Đính kèm ảnh sổ / biên lai",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            AsyncImage(
+                                                model = uiState.receiptImageUri,
+                                                contentDescription = "Ảnh sổ tiết kiệm",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(58.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { showReceiptPreview = true }
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("Đã đính kèm ảnh sổ", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Text(
+                                                        text = "Xem / Đổi",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.clickable { receiptPickerLauncher.launch("image/*") }
+                                                    )
+                                                    Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Text(
+                                                        text = "Gỡ bỏ",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = Error,
+                                                        modifier = Modifier.clickable {
+                                                            viewModel.onEvent(AddEditEvent.ReceiptImageSelected(null))
+                                                        }
+                                                    )
+                                                }
                                             }
-                                        )
+                                        }
                                     }
                                 }
                             }
@@ -1118,20 +1329,19 @@ fun AddEditAccountScreen(
                     }
                 }
 
-                // Early Withdrawal Simulator (Section 1) - shown for active, non-matured accounts
+                // 5. Early Withdrawal Simulator (for active non-matured accounts)
                 if (!isNewAccount && !uiState.isSettled && !DateUtils.isMatured(uiState.maturityDate) && uiState.expectedInterest > 0) {
-                    val principal = uiState.principalAmount.toDoubleOrNull() ?: 0.0
                     val depositLocal = DateUtils.toLocalDate(uiState.depositDate)
                     val maturityLocal = DateUtils.toLocalDate(uiState.maturityDate)
                     val totalDays = ChronoUnit.DAYS.between(depositLocal, maturityLocal).coerceAtLeast(1L)
                     val elapsedDays = ChronoUnit.DAYS.between(depositLocal, LocalDate.now()).coerceIn(0L, totalDays)
-                    val earlyInterest = principal * (nonTermRate / 100.0) * (elapsedDays.toDouble() / 365.0)
-                    val earlyPayout = principal + earlyInterest
+                    val earlyInterest = principalDouble * (nonTermRate / 100.0) * (elapsedDays.toDouble() / 365.0)
+                    val earlyPayout = principalDouble + earlyInterest
                     val lostInterest = (uiState.expectedInterest - earlyInterest).coerceAtLeast(0.0)
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = BrandOrange.copy(alpha = 0.07f),
                         border = BorderStroke(1.dp, BrandOrange.copy(alpha = 0.25f))
                     ) {
@@ -1144,12 +1354,7 @@ fun AddEditAccountScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        SolarIcons.DangerCircle,
-                                        contentDescription = null,
-                                        tint = BrandOrange,
-                                        modifier = Modifier.size(20.dp)
-                                    )
+                                    Icon(SolarIcons.DangerCircle, contentDescription = null, tint = BrandOrange, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
@@ -1184,17 +1389,8 @@ fun AddEditAccountScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = "Lãi suất không kỳ hạn",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "${String.format(Locale.US, "%.1f", nonTermRate)}%/năm",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = BrandOrange
-                                        )
+                                        Text("Lãi suất không kỳ hạn", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${String.format(Locale.US, "%.1f", nonTermRate)}%/năm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = BrandOrange)
                                     }
 
                                     Slider(
@@ -1202,30 +1398,18 @@ fun AddEditAccountScreen(
                                         onValueChange = { nonTermRate = (kotlin.math.round(it * 10f) / 10f) },
                                         valueRange = 0.1f..1.0f,
                                         steps = 8,
-                                        colors = SliderDefaults.colors(
-                                            thumbColor = BrandOrange,
-                                            activeTrackColor = BrandOrange
-                                        )
+                                        colors = SliderDefaults.colors(thumbColor = BrandOrange, activeTrackColor = BrandOrange)
                                     )
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Lãi nhận được hôm nay:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("+${formatter.format(earlyInterest)} đ", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Tổng thực nhận hôm nay:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("${formatter.format(earlyPayout)} đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("Tiền lãi bị mất so với đáo hạn:", style = MaterialTheme.typography.bodySmall, color = Error)
                                         Text("-${formatter.format(lostInterest)} đ", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Error)
                                     }
@@ -1234,121 +1418,13 @@ fun AddEditAccountScreen(
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Primary Save Button
-                Button(
-                    onClick = { viewModel.onEvent(AddEditEvent.SaveAccount) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    enabled = (uiState.selectedBankId != null) && uiState.principalAmount.isNotEmpty() && !uiState.isLoading
-                ) {
-                    AnimatedContent(targetState = uiState.isLoading, label = "SaveLoading") { loading ->
-                        if (loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = if (isNewAccount) "Lưu sổ tiết kiệm" else "Cập nhật thay đổi",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-
-                if (!isNewAccount) {
-                    // 1-Tap Smart Rollover Button (Section 1)
-                    if (!uiState.isSettled) {
-                        Surface(
-                            onClick = { if (!uiState.isLoading) showRolloverDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = if (DateUtils.isMatured(uiState.maturityDate)) "Tái tục ngay sang kỳ mới" else "Tái tục 1 chạm",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (!uiState.isSettled) {
-                            Surface(
-                                onClick = { if (!uiState.isLoading) showSettleDialog = true },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(50.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = Success.copy(alpha = 0.1f),
-                                border = BorderStroke(1.dp, Success.copy(alpha = 0.3f))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(SolarIcons.CheckCircle, contentDescription = null, tint = Success, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Tất toán", color = Success, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-
-                        Surface(
-                            onClick = { if (!uiState.isLoading) showDeleteDialog = true },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = Error.copy(alpha = 0.08f),
-                            border = BorderStroke(1.dp, Error.copy(alpha = 0.25f))
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(SolarIcons.Trash, contentDescription = null, tint = Error, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Xóa sổ", color = Error, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
             }
         }
-    }
 
-    CelebrationConfettiOverlay(
-        trigger = uiState.showCelebration,
-        modifier = Modifier.fillMaxSize()
-    )
+        CelebrationConfettiOverlay(
+            trigger = uiState.showCelebration,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
