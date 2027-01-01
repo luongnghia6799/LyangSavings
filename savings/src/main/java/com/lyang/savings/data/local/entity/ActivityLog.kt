@@ -15,6 +15,7 @@ data class ActivityLog(
 enum class ActivityType {
     ACCOUNT_OPENED,
     ACCOUNT_SETTLED,
+    ACCOUNT_ROLLED_OVER,
     GOAL_CREATED,
     GOAL_CONTRIBUTED,
     GOAL_DELETED,

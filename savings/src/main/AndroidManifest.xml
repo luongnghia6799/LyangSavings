@@ -16,6 +16,17 @@
             android:exported="true"
             android:theme="@style/Theme.LyangSavings">
         </activity>
+
+        <receiver
+            android:name=".widget.SavingsSummaryWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/savings_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

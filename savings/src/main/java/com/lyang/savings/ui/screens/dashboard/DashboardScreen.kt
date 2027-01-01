@@ -567,6 +567,7 @@ fun ActivityLogsPanel(logs: List<ActivityLog>) {
                             val (icon, color) = when (log.type) {
                                 ActivityType.ACCOUNT_OPENED -> SolarIcons.Bank to BrandGreen
                                 ActivityType.ACCOUNT_SETTLED -> SolarIcons.CheckCircle to SecondaryBlue
+                                ActivityType.ACCOUNT_ROLLED_OVER -> SolarIcons.TrendingUp to BrandGreen
                                 ActivityType.GOAL_CREATED -> SolarIcons.Target to BrandOrange
                                 ActivityType.GOAL_CONTRIBUTED -> SolarIcons.TrendingUp to BrandGreen
                                 ActivityType.GOAL_DELETED -> SolarIcons.Trash to Error
@@ -798,6 +799,30 @@ fun MainBalanceCard(
     val cardBorder = Color.White.copy(alpha = 0.09f)
     val emeraldAccent = Color(0xFF10B981)
 
+    // Real-time live interest ticker (ticks every second while active)
+    var liveTickSeconds by remember(accruedInterest, dailyInterest) { mutableLongStateOf(0L) }
+    LaunchedEffect(accruedInterest, dailyInterest, hideBalance) {
+        if (dailyInterest > 0 && !hideBalance) {
+            while (true) {
+                kotlinx.coroutines.delay(1000L)
+                liveTickSeconds += 1L
+            }
+        }
+    }
+    val secondsToday = remember(liveTickSeconds) {
+        java.time.LocalTime.now().toSecondOfDay().toDouble()
+    }
+    val liveAccruedInterest = remember(accruedInterest, dailyInterest, secondsToday) {
+        if (dailyInterest <= 0.0) accruedInterest
+        else accruedInterest + (dailyInterest * (secondsToday / 86400.0))
+    }
+    val livePulseAlpha = if (liveTickSeconds % 2L == 0L) 1f else 0.35f
+    val animatedPulseAlpha by animateFloatAsState(
+        targetValue = if (dailyInterest > 0) livePulseAlpha else 1f,
+        animationSpec = tween(700),
+        label = "liveDotPulse"
+    )
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
@@ -832,7 +857,7 @@ fun MainBalanceCard(
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .background(emeraldAccent, CircleShape)
+                                .background(emeraldAccent.copy(alpha = animatedPulseAlpha), CircleShape)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -870,7 +895,7 @@ fun MainBalanceCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Accrued + Expected interest row
+                // Accrued (Live) + Expected interest row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -904,13 +929,27 @@ fun MainBalanceCard(
                         shape = RoundedCornerShape(10.dp),
                         color = Color.White.copy(alpha = 0.08f)
                     ) {
-                        Text(
-                            text = if (hideBalance) "Đã sinh: ••••" else "Đã sinh: +${formatCompactVnd(accruedInterest)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (dailyInterest > 0 && !hideBalance) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(emeraldAccent.copy(alpha = animatedPulseAlpha), CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = if (hideBalance) "Đã sinh: ••••" else "Live: +${formatter.format(liveAccruedInterest)} đ",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 

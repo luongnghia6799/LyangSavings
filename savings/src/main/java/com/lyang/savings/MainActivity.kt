@@ -107,13 +107,21 @@ class MainActivity : FragmentActivity() {
                 val biometricManager = remember { BiometricPromptManager(this) }
                 
                 val isAppLocked = remember { androidx.compose.runtime.mutableStateOf(value = false) }
-                
-                // Handle cold start
+                val pendingUpdate = remember { androidx.compose.runtime.mutableStateOf<com.lyang.savings.utils.UpdateInfo?>(null) }
+
+                // Handle cold start & automatic SHA-256 update check
                 LaunchedEffect(Unit) {
                     val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                     if (user != null) {
                         isAppLocked.value = true
                     }
+                    com.lyang.savings.utils.GitHubUpdateChecker
+                        .checkForUpdate(this@MainActivity)
+                        .onSuccess { info ->
+                            if (info.hasUpdate && !com.lyang.savings.utils.GitHubUpdateChecker.isUpdateDismissed(this@MainActivity, info)) {
+                                pendingUpdate.value = info
+                            }
+                        }
                 }
 
                 // Handle app resume from background
@@ -305,6 +313,17 @@ class MainActivity : FragmentActivity() {
                                 navController.navigate("login") {
                                     popUpTo(0)
                                 }
+                            }
+                        )
+                    }
+                    val updateToShow = pendingUpdate.value
+                    if (!isAppLocked.value && updateToShow != null) {
+                        com.lyang.savings.ui.components.AutoUpdateDialog(
+                            updateInfo = updateToShow,
+                            onDismiss = { pendingUpdate.value = null },
+                            onSkipRelease = {
+                                com.lyang.savings.utils.GitHubUpdateChecker.dismissUpdate(this@MainActivity, updateToShow)
+                                pendingUpdate.value = null
                             }
                         )
                     }

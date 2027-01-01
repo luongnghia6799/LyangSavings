@@ -272,7 +272,11 @@ fun MeScreen(
                             isDownloading = true
                             downloadProgress = 0f
                             scope.launch {
-                                val res = GitHubUpdateChecker.downloadApk(context, info.downloadUrl) { p ->
+                                val res = GitHubUpdateChecker.downloadApk(
+                                    context = context,
+                                    downloadUrl = info.downloadUrl,
+                                    expectedSha256 = info.remoteSha256
+                                ) { p ->
                                     downloadProgress = p
                                 }
                                 isDownloading = false

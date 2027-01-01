@@ -110,4 +110,7 @@ dependencies {
 
     // WorkManager
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // Jetpack Glance (Home Screen Widget)
+    implementation("androidx.glance:glance-appwidget:1.0.0")
 }

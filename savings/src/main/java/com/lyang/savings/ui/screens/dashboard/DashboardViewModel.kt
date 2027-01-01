@@ -1,5 +1,6 @@
 package com.lyang.savings.ui.screens.dashboard
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lyang.savings.data.local.entity.ActivityLog
@@ -8,12 +9,15 @@ import com.lyang.savings.data.repository.ActivityLogRepository
 import com.lyang.savings.data.repository.BankRepository
 import com.lyang.savings.data.repository.SavingAccountRepository
 import com.lyang.savings.utils.DateUtils
+import com.lyang.savings.widget.SavingsSummaryWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,7 +44,8 @@ class DashboardViewModel @Inject constructor(
     private val repository: SavingAccountRepository,
     private val bankRepository: BankRepository,
     private val logRepository: ActivityLogRepository,
-    private val userPreferences: com.lyang.savings.data.local.UserPreferences
+    private val userPreferences: com.lyang.savings.data.local.UserPreferences,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _userName = MutableStateFlow(userPreferences.getUserName())
@@ -55,6 +60,38 @@ class DashboardViewModel @Inject constructor(
     init {
         viewModelScope.launch(Dispatchers.IO) {
             bankRepository.syncBanks()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.getAllAccountsWithBank().collectLatest { list ->
+                val active = list.filter { !it.account.isSettled }
+                val today = LocalDate.now()
+                val totalBal = active.sumOf { it.account.principalAmount }
+                val dailyInt = active.sumOf {
+                    (it.account.principalAmount * (it.account.interestRate / 100.0)) / 365.0
+                }
+                val accruedInt = active.sumOf { item ->
+                    val deposit = DateUtils.toLocalDate(item.account.depositDate)
+                    val maturity = DateUtils.toLocalDate(item.account.maturityDate)
+                    val totalDays = ChronoUnit.DAYS.between(deposit, maturity).coerceAtLeast(1L)
+                    val elapsedDays = ChronoUnit.DAYS.between(deposit, today).coerceIn(0L, totalDays)
+                    item.account.expectedInterest * (elapsedDays.toDouble() / totalDays.toDouble())
+                }
+                val nextAcc = active
+                    .filter { !DateUtils.isMatured(it.account.maturityDate) }
+                    .minByOrNull { DateUtils.startOfDayMillis(it.account.maturityDate) }
+
+                userPreferences.saveWidgetSnapshot(
+                    totalBalance = totalBal,
+                    dailyInterest = dailyInt,
+                    accruedInterest = accruedInt,
+                    activeCount = active.size,
+                    nextBankName = nextAcc?.bank?.shortName ?: "",
+                    nextDaysLeft = nextAcc?.let { DateUtils.remainingDaysUntil(it.account.maturityDate) } ?: 0L,
+                    nextPayout = nextAcc?.let { it.account.principalAmount + it.account.expectedInterest } ?: 0.0,
+                    hasNextMaturity = nextAcc != null
+                )
+                SavingsSummaryWidget.refreshAll(appContext)
+            }
         }
     }
 

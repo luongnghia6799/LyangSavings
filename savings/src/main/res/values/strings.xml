@@ -28,4 +28,5 @@
     <string name="skip_btn">Bỏ qua</string>
     <string name="home_nav">Trang chủ</string>
     <string name="all_accounts_nav">Tất cả sổ</string>
+    <string name="widget_description">Theo dõi tổng tài sản, lãi hàng ngày và sổ sắp đáo hạn ngay trên màn hình chính.</string>
 </resources>

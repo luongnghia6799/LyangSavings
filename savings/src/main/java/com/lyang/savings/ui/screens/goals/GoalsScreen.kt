@@ -25,6 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.lyang.savings.data.local.entity.SavingGoal
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Link
+import coil.compose.AsyncImage
+import com.lyang.savings.data.local.entity.SavingAccountWithBank
+import com.lyang.savings.ui.components.CelebrationConfettiOverlay
 import com.lyang.savings.ui.components.SolarIcons
 import com.lyang.savings.ui.theme.BrandGreen
 import com.lyang.savings.ui.theme.Success
@@ -35,9 +42,17 @@ import kotlin.math.ceil
 fun GoalsScreen(
     viewModel: GoalsViewModel = hiltViewModel(),
 ) {
-    val goals by viewModel.goals.collectAsState()
+    val goalsWithAccounts by viewModel.goalsWithAccounts.collectAsState()
+    val activeAccounts by viewModel.activeAccounts.collectAsState()
+    val celebrationGoalTitle by viewModel.celebrationGoalTitle.collectAsState()
+
     var showAddDialog by remember { mutableStateOf(false) }
-    var selectedGoalForContribute by remember { mutableStateOf<SavingGoal?>(null) }
+    var selectedGoalForContribute by remember { mutableStateOf<GoalWithLinkedAccounts?>(null) }
+    var selectedGoalIdForLinking by remember { mutableStateOf<String?>(null) }
+
+    val selectedGoalForLinking = remember(goalsWithAccounts, selectedGoalIdForLinking) {
+        goalsWithAccounts.find { it.goal.id == selectedGoalIdForLinking }
+    }
 
     if (showAddDialog) {
         AddGoalDialog(
@@ -51,7 +66,7 @@ fun GoalsScreen(
 
     if (selectedGoalForContribute != null) {
         ContributeDialog(
-            goalName = selectedGoalForContribute?.title ?: "",
+            goalName = selectedGoalForContribute?.goal?.title ?: "",
             onDismiss = { selectedGoalForContribute = null },
             onConfirm = { amount ->
                 selectedGoalForContribute?.let { viewModel.onContribute(it, amount) }
@@ -60,133 +75,158 @@ fun GoalsScreen(
         )
     }
 
-    Scaffold(
-        containerColor = Color.Transparent
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = padding.calculateTopPadding() + 12.dp,
-                bottom = 104.dp
-            )
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Mục tiêu",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = if (goals.isEmpty()) "Lập kế hoạch tích lũy rõ ràng" else "${goals.size} mục tiêu đang theo dõi",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+    if (selectedGoalForLinking != null) {
+        LinkAccountsDialog(
+            item = selectedGoalForLinking,
+            activeAccounts = activeAccounts,
+            onToggle = { acc -> viewModel.onToggleLinkAccount(selectedGoalForLinking, acc) },
+            onDismiss = { selectedGoalIdForLinking = null }
+        )
+    }
 
-                    Surface(
-                        onClick = { showAddDialog = true },
-                        modifier = Modifier.size(42.dp),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                SolarIcons.AddCircle,
-                                contentDescription = "Thêm mục tiêu",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(20.dp))
-            }
-
-            if (goals.isEmpty()) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent
+        ) { padding ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = padding.calculateTopPadding() + 12.dp,
+                    bottom = 104.dp
+                )
+            ) {
                 item {
-                    Surface(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    SolarIcons.Target,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(36.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(18.dp))
+                        Column {
                             Text(
-                                "Chưa có mục tiêu nào",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
+                                text = "Mục tiêu",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                "Đặt mục tiêu tiết kiệm để theo dõi tiến độ mỗi tháng",
+                                text = if (goalsWithAccounts.isEmpty()) "Lập kế hoạch tích lũy rõ ràng"
+                                else "${goalsWithAccounts.size} mục tiêu · tự đồng bộ sổ tiết kiệm",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Button(
-                                onClick = { showAddDialog = true },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(46.dp)
-                            ) {
-                                Icon(SolarIcons.AddCircle, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Tạo mục tiêu đầu tiên", fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Surface(
+                            onClick = { showAddDialog = true },
+                            modifier = Modifier.size(42.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    SolarIcons.AddCircle,
+                                    contentDescription = "Thêm mục tiêu",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
-            } else {
-                items(goals.size) { index ->
-                    GoalMinimalCard(
-                        goal = goals[index],
-                        onDelete = { viewModel.onDeleteGoal(goals[index]) },
-                        onContribute = { selectedGoalForContribute = goals[index] }
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
+
+                if (goalsWithAccounts.isEmpty()) {
+                    item {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 48.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        SolarIcons.Target,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(18.dp))
+                                Text(
+                                    "Chưa có mục tiêu nào",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    "Đặt mục tiêu tiết kiệm & liên kết sổ để theo dõi tự động",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(20.dp))
+                                Button(
+                                    onClick = { showAddDialog = true },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.height(46.dp)
+                                ) {
+                                    Icon(SolarIcons.AddCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Tạo mục tiêu đầu tiên", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(goalsWithAccounts.size) { index ->
+                        val item = goalsWithAccounts[index]
+                        GoalMinimalCard(
+                            item = item,
+                            hasActiveAccounts = activeAccounts.isNotEmpty(),
+                            onDelete = { viewModel.onDeleteGoal(item.goal) },
+                            onContribute = { selectedGoalForContribute = item },
+                            onLinkAccounts = { selectedGoalIdForLinking = item.goal.id }
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
                 }
             }
         }
+
+        CelebrationConfettiOverlay(
+            trigger = celebrationGoalTitle != null,
+            onFinished = { viewModel.dismissCelebration() },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }
 
 @Composable
 private fun GoalMinimalCard(
-    goal: SavingGoal,
+    item: GoalWithLinkedAccounts,
+    hasActiveAccounts: Boolean,
     onDelete: () -> Unit,
-    onContribute: () -> Unit
+    onContribute: () -> Unit,
+    onLinkAccounts: () -> Unit
 ) {
+    val goal = item.goal
+    val effectiveAmount = item.totalEffectiveAmount
     val formatter = remember { DecimalFormat("#,###") }
-    val rawProgress = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
+    val rawProgress = if (goal.targetAmount > 0) (effectiveAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
     val progress by animateFloatAsState(
         targetValue = rawProgress,
         animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
@@ -248,7 +288,7 @@ private fun GoalMinimalCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${formatter.format(goal.currentAmount)} / ${formatter.format(goal.targetAmount)} đ",
+                            text = "${formatter.format(effectiveAmount)} / ${formatter.format(goal.targetAmount)} đ",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -268,7 +308,44 @@ private fun GoalMinimalCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            // Linked accounts summary pill
+            if (item.linkedAccounts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    onClick = onLinkAccounts,
+                    shape = RoundedCornerShape(10.dp),
+                    color = accent.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.2f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        val bankSummary = item.linkedAccounts
+                            .map { it.bank.shortName }
+                            .distinct()
+                            .take(3)
+                            .joinToString(", ")
+                        Text(
+                            text = "${item.linkedAccounts.size} sổ ($bankSummary) · +${formatter.format(item.linkedAccruedInterest)} đ lãi",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -302,7 +379,7 @@ private fun GoalMinimalCard(
             }
 
             if (goal.monthlyContribution > 0 && progress < 1f) {
-                val remainingAmount = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
+                val remainingAmount = (goal.targetAmount - effectiveAmount).coerceAtLeast(0.0)
                 val months = ceil(remainingAmount / goal.monthlyContribution).toInt()
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -314,22 +391,45 @@ private fun GoalMinimalCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            val remaining = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
+            val remaining = (goal.targetAmount - effectiveAmount).coerceAtLeast(0.0)
             if (remaining > 0) {
-                FilledTonalButton(
-                    onClick = onContribute,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = accent.copy(alpha = 0.12f),
-                        contentColor = accent
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(42.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(SolarIcons.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Tích lũy thêm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    if (hasActiveAccounts) {
+                        OutlinedButton(
+                            onClick = onLinkAccounts,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.height(42.dp)
+                        ) {
+                            Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (item.linkedAccounts.isEmpty()) "Gắn sổ" else "Sổ (${item.linkedAccounts.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = onContribute,
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = accent.copy(alpha = 0.12f),
+                            contentColor = accent
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                    ) {
+                        Icon(SolarIcons.TrendingUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Tích lũy thêm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             } else {
                 Surface(
@@ -355,6 +455,105 @@ private fun GoalMinimalCard(
             }
         }
     }
+}
+
+@Composable
+private fun LinkAccountsDialog(
+    item: GoalWithLinkedAccounts,
+    activeAccounts: List<SavingAccountWithBank>,
+    onToggle: (SavingAccountWithBank) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val formatter = remember { DecimalFormat("#,###") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text("Liên kết sổ tiết kiệm", fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Chọn sổ để tự cộng gốc & lãi vào \"${item.goal.title}\"",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (activeAccounts.isEmpty()) {
+                    Text(
+                        "Bạn chưa có sổ tiết kiệm nào đang gửi.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    activeAccounts.forEach { acc ->
+                        val isLinkedHere = acc.account.goalId == item.goal.id
+                        val isLinkedElsewhere = acc.account.goalId != null && !isLinkedHere
+                        Surface(
+                            onClick = { onToggle(acc) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isLinkedHere) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isLinkedHere) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                else Color.Transparent
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isLinkedHere,
+                                    onCheckedChange = { onToggle(acc) }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                if (!acc.bank.logoUrl.isNullOrBlank()) {
+                                    AsyncImage(
+                                        model = acc.bank.logoUrl,
+                                        contentDescription = acc.bank.shortName,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${acc.bank.shortName} · ${acc.account.termMonths}T (${acc.account.interestRate}%)",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${formatter.format(acc.account.principalAmount)} đ" +
+                                            if (isLinkedElsewhere) " · Đang gắn mục tiêu khác" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
+                Text("Xong", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    )
 }
 
 @Composable

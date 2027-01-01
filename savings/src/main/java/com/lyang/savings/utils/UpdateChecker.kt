@@ -88,25 +88,34 @@ object GitHubUpdateChecker {
 
             var downloadUrl = ""
             var assetDigest: String? = null
+            var shaAssetUrl: String? = null
 
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.getJSONObject(i)
                     val name = asset.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
+                    if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isEmpty()) {
                         downloadUrl = asset.optString("browser_download_url", "")
                         val digestRaw = asset.optString("digest", "")
                         if (digestRaw.startsWith("sha256:", ignoreCase = true)) {
                             assetDigest = digestRaw.substringAfter(":").trim().lowercase()
                         }
-                        break
+                    } else if ((name.endsWith(".sha256", ignoreCase = true) || name.contains("sha256", ignoreCase = true)) && shaAssetUrl == null) {
+                        shaAssetUrl = asset.optString("browser_download_url", "")
                     }
                 }
             }
 
-            // Fallback: parse "SHA256: <64-hex>" from release notes
+            // Fallback 1: parse "SHA256: <64-hex>" from release notes
             val bodyShaRegex = Regex("SHA256\\s*[:=]\\s*([a-fA-F0-9]{64})", RegexOption.IGNORE_CASE)
-            val remoteSha = assetDigest ?: bodyShaRegex.find(notes)?.groupValues?.getOrNull(1)?.lowercase()
+            val bodySha = bodyShaRegex.find(notes)?.groupValues?.getOrNull(1)?.lowercase()
+
+            // Fallback 2: download .sha256 sidecar asset if present
+            val sidecarSha = if (assetDigest == null && bodySha == null && !shaAssetUrl.isNullOrEmpty()) {
+                fetchSha256FromUrl(shaAssetUrl)
+            } else null
+
+            val remoteSha = assetDigest ?: bodySha ?: sidecarSha
 
             val normalizedTag = tagName.removePrefix("v").removePrefix("V").trim()
             val normalizedCurrent = currentVersion.removePrefix("v").removePrefix("V").trim()
@@ -134,9 +143,40 @@ object GitHubUpdateChecker {
         }
     }
 
+    private fun fetchSha256FromUrl(url: String): String? {
+        return try {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "LyangSavings-Android")
+            }
+            val text = if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } else ""
+            conn.disconnect()
+            Regex("([a-fA-F0-9]{64})").find(text)?.groupValues?.getOrNull(1)?.lowercase()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isUpdateDismissed(context: Context, info: UpdateInfo): Boolean {
+        val key = info.remoteSha256?.takeIf { it.isNotBlank() } ?: info.tagName
+        val prefs = context.getSharedPreferences("user_prefs", Context.MODE_PRIVATE)
+        return prefs.getString("dismissed_update_key", null) == key
+    }
+
+    fun dismissUpdate(context: Context, info: UpdateInfo) {
+        val key = info.remoteSha256?.takeIf { it.isNotBlank() } ?: info.tagName
+        val prefs = context.getSharedPreferences("user_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("dismissed_update_key", key).apply()
+    }
+
     suspend fun downloadApk(
         context: Context,
         downloadUrl: String,
+        expectedSha256: String? = null,
         onProgress: (Float) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
@@ -167,6 +207,17 @@ object GitHubUpdateChecker {
                 }
             }
             conn.disconnect()
+
+            if (!expectedSha256.isNullOrBlank()) {
+                val downloadedSha = computeFileSha256(outFile)
+                if (!downloadedSha.equals(expectedSha256, ignoreCase = true)) {
+                    outFile.delete()
+                    return@withContext Result.failure(
+                        Exception("SHA-256 tệp tải về không khớp (${downloadedSha.take(10)} != ${expectedSha256.take(10)})")
+                    )
+                }
+            }
+
             onProgress(1f)
             Result.success(outFile)
         } catch (e: Exception) {
