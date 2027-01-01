@@ -63,6 +63,8 @@ import kotlin.math.sqrt
 fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
     onSeeAllClick: () -> Unit,
+    onGoalsClick: () -> Unit = {},
+    onAddAccountClick: () -> Unit = {},
     onAccountClick: (String) -> Unit,
 ) {
     val accounts by viewModel.accounts.collectAsState()
@@ -72,10 +74,7 @@ fun DashboardScreen(
     val accruedInterest by viewModel.accruedInterestToDate.collectAsState()
     val totalProgress by viewModel.totalProgress.collectAsState()
     val averageDailyInterest by viewModel.averageDailyInterest.collectAsState()
-    val averageMonthlyInterest by viewModel.averageMonthlyInterest.collectAsState()
     val averageInterestRate by viewModel.averageInterestRate.collectAsState()
-    val bestRateAccount by viewModel.bestRateAccount.collectAsState()
-    val nextMaturityAccount by viewModel.nextMaturityAccount.collectAsState()
     val maturityForecast by viewModel.maturityForecast.collectAsState()
     val bankDistribution by viewModel.bankDistribution.collectAsState()
     val recentLogs by viewModel.recentLogs.collectAsState()
@@ -83,9 +82,6 @@ fun DashboardScreen(
     var showLogsSheet by remember { mutableStateOf(false) }
     var hideBalance by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
-
-    val avatarUriString by viewModel.avatarUri.collectAsState()
-    val avatarUri = remember(avatarUriString) { avatarUriString?.toUri() }
 
     LaunchedEffect(Unit) {
         viewModel.refreshProfile()
@@ -98,170 +94,209 @@ fun DashboardScreen(
         .sortedBy { DateUtils.startOfDayMillis(it.account.maturityDate) }
         .take(3)
 
-    Scaffold(
-        containerColor = Color.Transparent
-    ) { padding ->
+    val heroBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF062825),
+                Color(0xFF0A4A41),
+                Color(0xFF0D3530)
+            )
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Full-bleed Emerald Hero backdrop behind top of screen (bleeds behind status bar)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(380.dp)
+                .background(heroBrush)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF14B8A6).copy(alpha = 0.24f),
+                            Color.Transparent
+                        ),
+                        center = Offset(780f, 120f),
+                        radius = 700f
+                    )
+                )
+        )
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                top = padding.calculateTopPadding() + 12.dp,
-                bottom = 108.dp
-            )
+            contentPadding = PaddingValues(bottom = 110.dp)
         ) {
+            // 1. Emerald Full-Bleed Hero (Revolut-style, no title header)
             item {
-                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    HeaderSection(
-                        avatarUri = avatarUri,
-                        onProfileClick = { },
-                        onLogsClick = { showLogsSheet = true }
-                    )
-                }
-                Spacer(modifier = Modifier.height(18.dp))
+                EmeraldFullBleedHero(
+                    totalBalance = totalBalance,
+                    expectedInterest = totalExpectedInterest,
+                    accruedInterest = accruedInterest,
+                    dailyInterest = averageDailyInterest,
+                    averageRate = averageInterestRate,
+                    totalProgress = totalProgress,
+                    activeCount = activeCount,
+                    hideBalance = hideBalance,
+                    onToggleHide = { hideBalance = !hideBalance },
+                    onLogsClick = { showLogsSheet = true },
+                    onAddAccountClick = onAddAccountClick,
+                    onGoalsClick = onGoalsClick,
+                    onSeeAllClick = onSeeAllClick
+                )
             }
 
-            if (maturedAccounts.isNotEmpty()) {
-                item {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        MaturedAlertSection(
-                            maturedCount = maturedAccounts.size,
-                            onClick = onSeeAllClick
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-            }
-
+            // 2. Floating Rounded Sheet (32.dp) rising cleanly over the Hero
             item {
-                Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    MainBalanceCard(
-                        totalBalance = totalBalance,
-                        expectedInterest = totalExpectedInterest,
-                        accruedInterest = accruedInterest,
-                        totalProgress = totalProgress,
-                        dailyInterest = averageDailyInterest,
-                        monthlyInterest = averageMonthlyInterest,
-                        averageRate = averageInterestRate,
-                        activeCount = activeCount,
-                        hideBalance = hideBalance,
-                        onToggleHide = { hideBalance = !hideBalance }
-                    )
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
-            // Smart Insights Horizontal Strip
-            if (activeCount > 0) {
-                item {
-                    SmartInsightsRow(
-                        nextAccount = nextMaturityAccount,
-                        bestRateAccount = bestRateAccount,
-                        activeCount = activeCount,
-                        hideBalance = hideBalance,
-                        onNextClick = { nextMaturityAccount?.let { onAccountClick(it.account.id) } },
-                        onBestClick = { bestRateAccount?.let { onAccountClick(it.account.id) } }
-                    )
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-            }
-
-            // 6-Month Maturity Cashflow Forecast
-            if (maturityForecast.any { it.totalPayout > 0 }) {
-                item {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        MaturityForecastSection(
-                            forecast = maturityForecast,
-                            hideBalance = hideBalance
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-            }
-
-            if (bankDistribution.isNotEmpty()) {
-                item {
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        BankDistributionSection(
-                            distribution = bankDistribution,
-                            hideBalance = hideBalance
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(22.dp))
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+                    color = MaterialTheme.colorScheme.background
                 ) {
-                    Text(
-                        text = "Sắp đáo hạn",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    TextButton(
-                        onClick = onSeeAllClick,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "Xem tất cả",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-            }
-
-            if (topAccounts.isEmpty()) {
-                item {
-                    Surface(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            .padding(top = 12.dp)
                     ) {
-                        Column(
+                        // Subtle sheet pill handle
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.outlineVariant)
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        // Matured Alert (if any)
+                        if (maturedAccounts.isNotEmpty()) {
+                            Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                MaturedAlertSection(
+                                    maturedCount = maturedAccounts.size,
+                                    onClick = onSeeAllClick
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                        }
+
+                        // Horizontal Maturity Timeline (6 months)
+                        if (maturityForecast.isNotEmpty()) {
+                            HorizontalMaturityTimeline(
+                                forecast = maturityForecast,
+                                totalExpectedInterest = totalExpectedInterest,
+                                hideBalance = hideBalance
+                            )
+                            Spacer(modifier = Modifier.height(22.dp))
+                        }
+
+                        // Ultra-clean 1-line Stacked Bank Allocation Bar
+                        if (bankDistribution.isNotEmpty()) {
+                            Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                StackedBankAllocationBar(
+                                    distribution = bankDistribution,
+                                    hideBalance = hideBalance
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(24.dp))
+                        }
+
+                        // Upcoming Maturity Header
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 28.dp, horizontal = 20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                                .padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Chưa có sổ tiết kiệm đang gửi",
+                                text = "Sắp đáo hạn",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onBackground
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Thêm sổ mới trong tab Sổ để bắt đầu theo dõi lãi suất",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            TextButton(
+                                onClick = onSeeAllClick,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Xem tất cả",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Icon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
+            }
+
+            // 3. Top 3 Upcoming Accounts
+            if (topAccounts.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 28.dp, horizontal = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "Chưa có sổ tiết kiệm đang gửi",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Chạm \"Mở sổ\" ở trên để bắt đầu theo dõi lãi suất",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
             } else {
                 items(topAccounts, key = { it.account.id }) { accountWithBank ->
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(horizontal = 20.dp)
+                    ) {
                         SavingGoalItem(
                             data = accountWithBank,
                             onClick = { onAccountClick(accountWithBank.account.id) }
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(12.dp)
+                            .background(MaterialTheme.colorScheme.background)
+                    )
                 }
             }
         }
@@ -274,6 +309,484 @@ fun DashboardScreen(
                 dragHandle = { BottomSheetDefaults.DragHandle() }
             ) {
                 ActivityLogsPanel(recentLogs)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmeraldFullBleedHero(
+    totalBalance: Double,
+    expectedInterest: Double,
+    accruedInterest: Double,
+    dailyInterest: Double,
+    averageRate: Double,
+    totalProgress: Float,
+    activeCount: Int,
+    hideBalance: Boolean,
+    onToggleHide: () -> Unit,
+    onLogsClick: () -> Unit,
+    onAddAccountClick: () -> Unit,
+    onGoalsClick: () -> Unit,
+    onSeeAllClick: () -> Unit
+) {
+    val formatter = remember { DecimalFormat("#,###") }
+    val emeraldGlow = Color(0xFF34D399)
+
+    // Real-time live interest ticker (ticks every second)
+    var liveTickSeconds by remember(accruedInterest, dailyInterest) { mutableLongStateOf(0L) }
+    LaunchedEffect(accruedInterest, dailyInterest, hideBalance) {
+        if (dailyInterest > 0 && !hideBalance) {
+            while (true) {
+                kotlinx.coroutines.delay(1000L)
+                liveTickSeconds += 1L
+            }
+        }
+    }
+    val secondsToday = remember(liveTickSeconds) {
+        java.time.LocalTime.now().toSecondOfDay().toDouble()
+    }
+    val liveAccrued = remember(accruedInterest, dailyInterest, secondsToday) {
+        if (dailyInterest <= 0.0) accruedInterest
+        else accruedInterest + (dailyInterest * (secondsToday / 86400.0))
+    }
+    val pulseAlpha by animateFloatAsState(
+        targetValue = if (dailyInterest > 0 && liveTickSeconds % 2L == 1L) 0.35f else 1f,
+        animationSpec = tween(700),
+        label = "heroLivePulse"
+    )
+    val animatedProgress by animateFloatAsState(
+        targetValue = totalProgress.coerceIn(0f, 1f),
+        animationSpec = tween(800, easing = EaseInOutQuart),
+        label = "heroProgress"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(top = 10.dp, bottom = 24.dp, start = 20.dp, end = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Minimal top utility bar (no title header)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.1f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(emeraldGlow.copy(alpha = pulseAlpha), CircleShape)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = if (activeCount > 0) "$activeCount sổ · TB ${String.format(Locale.US, "%.2f", averageRate)}%/năm"
+                        else "Lyang Savings",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    onClick = onToggleHide,
+                    modifier = Modifier.size(38.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (hideBalance) SolarIcons.EyeClosed else SolarIcons.Eye,
+                            contentDescription = "Ẩn/Hiện số dư",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onLogsClick,
+                    modifier = Modifier.size(38.dp),
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.1f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = SolarIcons.History,
+                            contentDescription = "Nhật ký",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        // Centered Hero Balance
+        Text(
+            text = if (hideBalance) "•••••••• đ" else "${formatter.format(totalBalance)} đ",
+            style = MaterialTheme.typography.displaySmall.copy(fontSize = 36.sp, letterSpacing = (-0.5).sp),
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Centered Live Interest Ticker Pill
+        Surface(
+            shape = CircleShape,
+            color = Color.White.copy(alpha = 0.11f),
+            border = BorderStroke(1.dp, emeraldGlow.copy(alpha = 0.3f))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .background(emeraldGlow.copy(alpha = pulseAlpha), CircleShape)
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = if (hideBalance) "Live: +•••••• đ"
+                    else "Live +${formatter.format(liveAccrued)} đ · +${formatCompactVnd(dailyInterest)}/ngày",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            }
+        }
+
+        // Subtle progress bar under Live pill
+        if (activeCount > 0) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.widthIn(max = 220.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedProgress)
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(emeraldGlow)
+                    )
+                }
+                Text(
+                    text = "${(animatedProgress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White.copy(alpha = 0.78f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // 3 Revolut-Style Circular Quick Actions
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HeroQuickActionButton(
+                icon = SolarIcons.AddCircle,
+                label = "Mở sổ",
+                isPrimary = true,
+                onClick = onAddAccountClick
+            )
+            HeroQuickActionButton(
+                icon = SolarIcons.Target,
+                label = "Mục tiêu",
+                isPrimary = false,
+                onClick = onGoalsClick
+            )
+            HeroQuickActionButton(
+                icon = SolarIcons.Wallet,
+                label = "Tất cả sổ",
+                isPrimary = false,
+                onClick = onSeeAllClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroQuickActionButton(
+    icon: ImageVector,
+    label: String,
+    isPrimary: Boolean,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.size(52.dp),
+            shape = CircleShape,
+            color = if (isPrimary) Color(0xFF10B981) else Color.White.copy(alpha = 0.14f),
+            border = if (isPrimary) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.92f)
+        )
+    }
+}
+
+@Composable
+private fun HorizontalMaturityTimeline(
+    forecast: List<MonthlyMaturityForecast>,
+    totalExpectedInterest: Double,
+    hideBalance: Boolean
+) {
+    var selectedIdx by remember(forecast) {
+        mutableIntStateOf(forecast.indexOfFirst { it.totalPayout > 0 }.coerceAtLeast(0))
+    }
+
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Timeline đáo hạn",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+            ) {
+                Text(
+                    text = if (hideBalance) "+•••• lãi" else "+${formatCompactVnd(totalExpectedInterest)} lãi",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            forecast.forEachIndexed { index, item ->
+                val isSelected = index == selectedIdx
+                val hasPayout = item.totalPayout > 0
+                Surface(
+                    onClick = { selectedIdx = index },
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        when {
+                            isSelected -> MaterialTheme.colorScheme.primary
+                            hasPayout -> MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            else -> MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
+                    modifier = Modifier.width(108.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "T${item.yearMonth.monthValue}/${item.yearMonth.year % 100}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(
+                                        when {
+                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                            hasPayout -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        CircleShape
+                                    )
+                            )
+                        }
+
+                        Text(
+                            text = when {
+                                hideBalance && hasPayout -> "••••"
+                                hasPayout -> formatCompactVnd(item.totalPayout)
+                                else -> "Trống"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                hasPayout -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = if (item.accountCount > 0) "${item.accountCount} sổ về" else "Không có sổ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StackedBankAllocationBar(
+    distribution: Map<String, BankDistributionInfo>,
+    hideBalance: Boolean
+) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val sorted = remember(distribution) {
+        distribution.entries.sortedByDescending { it.value.amount }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Tỷ trọng ngân hàng",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${sorted.size} ngân hàng",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Single sleek 1-line stacked horizontal bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(CircleShape),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                sorted.forEach { (bankName, info) ->
+                    val weight = info.percentage.toFloat().coerceAtLeast(3f)
+                    Box(
+                        modifier = Modifier
+                            .weight(weight)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(getBankColor(bankName, isDark))
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Compact horizontal legend chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                sorted.forEach { (bankName, info) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(getBankColor(bankName, isDark), CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = bankName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (hideBalance) "${info.percentage.toInt()}%"
+                            else "${info.percentage.toInt()}% (${formatCompactVnd(info.amount)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
     }

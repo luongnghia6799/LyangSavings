@@ -206,6 +206,15 @@ class MainActivity : FragmentActivity() {
                                                     )
                                                 }
                                             },
+                                            onGoalsClick = {
+                                                scope.launch {
+                                                    pagerState.animateScrollToPage(
+                                                        page = 1,
+                                                        animationSpec = tween(260, easing = FastOutSlowInEasing)
+                                                    )
+                                                }
+                                            },
+                                            onAddAccountClick = { navController.navigate("add_edit?accountId=-1") },
                                             onAccountClick = { id -> navController.navigate("add_edit?accountId=$id") }
                                         )
                                         1 -> GoalsScreen()

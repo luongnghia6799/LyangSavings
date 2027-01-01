@@ -394,15 +394,6 @@ fun MeScreen(
                     end = 20.dp
                 )
         ) {
-            Text(
-                text = "Cá nhân",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
             // Profile Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),

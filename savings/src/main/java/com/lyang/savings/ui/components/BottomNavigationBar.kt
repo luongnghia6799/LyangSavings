@@ -1,13 +1,14 @@
 package com.lyang.savings.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,9 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,10 +25,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun CustomBottomNavigation(
@@ -46,20 +51,74 @@ fun CustomBottomNavigation(
         )
     }
 
-    val targetIndex = remember(currentRoute) {
+    val externalIndex = remember(currentRoute) {
         items.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0).toFloat()
     }
+    val rawExternalIndex = pagerIndexProvider() ?: externalIndex
 
-    val rawIndex = pagerIndexProvider() ?: targetIndex
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
-    val animatedIndex by animateFloatAsState(
-        targetValue = rawIndex,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "floatingDockIndex"
-    )
+    val indicatorIndex = remember { Animatable(rawExternalIndex) }
+    var isDragging by remember { mutableStateOf(false) }
+    // Locks the pill on the dropped/tapped tab until parent state catches up (prevents bounce-back!)
+    var lockedTargetIndex by remember { mutableStateOf<Int?>(null) }
+    var rowWidthPx by remember { mutableFloatStateOf(0f) }
+    var lastHapticTab by remember { mutableIntStateOf(rawExternalIndex.roundToInt()) }
+
+    LaunchedEffect(rawExternalIndex, isDragging) {
+        if (isDragging) return@LaunchedEffect
+        val locked = lockedTargetIndex
+        if (locked != null) {
+            if (rawExternalIndex.roundToInt() == locked) {
+                lockedTargetIndex = null
+            } else {
+                // Ignore stale route/pager index while async navigation is in flight
+                return@LaunchedEffect
+            }
+        }
+        indicatorIndex.animateTo(
+            targetValue = rawExternalIndex,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMedium
+            )
+        )
+    }
+
+    // Safety timeout: if navigation didn't change route (e.g. dropped on same tab), unlock cleanly
+    LaunchedEffect(lockedTargetIndex) {
+        if (lockedTargetIndex != null) {
+            kotlinx.coroutines.delay(500L)
+            lockedTargetIndex = null
+        }
+    }
+
+    val animatedIndex = indicatorIndex.value
+
+    fun xToContinuousIndex(x: Float): Float {
+        if (rowWidthPx <= 0f || items.size <= 1) return 0f
+        val segmentWidth = rowWidthPx / items.size
+        // Map center of first item -> 0f, center of last item -> (size - 1)f
+        val normalized = ((x - segmentWidth * 0.5f) / segmentWidth)
+        return normalized.coerceIn(0f, (items.size - 1).toFloat())
+    }
+
+    fun finishDrag() {
+        val dropped = indicatorIndex.value.roundToInt().coerceIn(0, items.lastIndex)
+        lockedTargetIndex = dropped
+        isDragging = false
+        scope.launch {
+            indicatorIndex.animateTo(
+                targetValue = dropped.toFloat(),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            )
+        }
+        onNavigate(items[dropped].route)
+    }
 
     Box(
         modifier = Modifier
@@ -85,7 +144,31 @@ fun CustomBottomNavigation(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .onSizeChanged { rowWidthPx = it.width.toFloat() }
+                    .pointerInput(items.size) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { offset ->
+                                isDragging = true
+                                lockedTargetIndex = null
+                                val nextIdx = xToContinuousIndex(offset.x)
+                                lastHapticTab = nextIdx.roundToInt()
+                                scope.launch { indicatorIndex.snapTo(nextIdx) }
+                            },
+                            onHorizontalDrag = { change, _ ->
+                                change.consume()
+                                val nextIdx = xToContinuousIndex(change.position.x)
+                                val nearest = nextIdx.roundToInt().coerceIn(0, items.lastIndex)
+                                if (nearest != lastHapticTab) {
+                                    lastHapticTab = nearest
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                scope.launch { indicatorIndex.snapTo(nextIdx) }
+                            },
+                            onDragEnd = { finishDrag() },
+                            onDragCancel = { finishDrag() }
+                        )
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -94,7 +177,7 @@ fun CustomBottomNavigation(
                     val activeness = (1f - distance).coerceIn(0f, 1f)
                     val isSelected = activeness > 0.5f
 
-                    val pillColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f * activeness)
+                    val pillColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDragging) 0.16f * activeness else 0.12f * activeness)
                     val contentColor by animateColorAsState(
                         targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         label = "navItemColor"
@@ -114,7 +197,19 @@ fun CustomBottomNavigation(
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = { onNavigate(item.route) }
+                                onClick = {
+                                    lockedTargetIndex = index
+                                    scope.launch {
+                                        indicatorIndex.animateTo(
+                                            targetValue = index.toFloat(),
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            )
+                                        )
+                                    }
+                                    onNavigate(item.route)
+                                }
                             )
                             .padding(horizontal = horizontalPadding),
                         contentAlignment = Alignment.Center
