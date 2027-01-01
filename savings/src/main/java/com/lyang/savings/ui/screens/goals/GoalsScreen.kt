@@ -215,7 +215,11 @@ fun GoalsScreen(
                         }
                     }
                 } else {
-                    items(goalsWithAccounts.size) { index ->
+                    items(
+                        count = goalsWithAccounts.size,
+                        key = { index -> goalsWithAccounts[index].goal.id },
+                        contentType = { "goal_card" }
+                    ) { index ->
                         val item = goalsWithAccounts[index]
                         GoalMinimalCard(
                             item = item,

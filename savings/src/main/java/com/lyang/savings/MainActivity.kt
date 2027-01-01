@@ -208,7 +208,7 @@ class MainActivity : FragmentActivity() {
                             composable("main") {
                                 HorizontalPager(
                                     state = pagerState,
-                                    beyondBoundsPageCount = 3,
+                                    beyondBoundsPageCount = 0,
                                     modifier = Modifier.fillMaxSize(),
                                     userScrollEnabled = true
                                 ) { page ->

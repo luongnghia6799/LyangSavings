@@ -69,7 +69,7 @@ fun LyangSavingsTheme(
         else -> isSystemInDarkTheme()
     }
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val typography = buildAppTypography(fontFamily)
+    val typography = androidx.compose.runtime.remember(fontFamily) { buildAppTypography(fontFamily) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -90,21 +90,23 @@ fun LyangSavingsTheme(
 @Composable
 fun appBackgroundBrush(): Brush {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    return if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFF0C1A16),
-                Color(0xFF0B0D10),
-                Color(0xFF0E131D)
+    return androidx.compose.runtime.remember(isDark) {
+        if (isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFF0C1A16),
+                    Color(0xFF0B0D10),
+                    Color(0xFF0E131D)
+                )
             )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFE6F7EF),
-                Color(0xFFF5F8FA),
-                Color(0xFFEAF2FF)
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xFFE6F7EF),
+                    Color(0xFFF5F8FA),
+                    Color(0xFFEAF2FF)
+                )
             )
-        )
+        }
     }
 }

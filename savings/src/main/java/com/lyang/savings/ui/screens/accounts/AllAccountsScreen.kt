@@ -112,6 +112,61 @@ fun AllAccountsScreen(
         )
     }
 
+    val bankVaults = remember(filteredAccounts) {
+        filteredAccounts
+            .groupBy { it.bank.shortName }
+            .entries
+            .sortedByDescending { entry -> entry.value.sumOf { it.account.principalAmount } }
+            .map { (bankName, bankAccounts) ->
+                val bankTotal = bankAccounts.sumOf { it.account.principalAmount }
+                val bankInterest = bankAccounts.sumOf { it.account.expectedInterest }
+                val weightedRate = if (bankTotal > 0) {
+                    bankAccounts.sumOf { it.account.principalAmount * it.account.interestRate } / bankTotal
+                } else 0.0
+                BankVaultGroup(
+                    bankName = bankName,
+                    bankLogo = bankAccounts.firstOrNull()?.bank?.logoUrl,
+                    accounts = bankAccounts,
+                    totalPrincipal = bankTotal,
+                    totalExpectedInterest = bankInterest,
+                    averageRate = weightedRate
+                )
+            }
+    }
+
+    val groupedTimeline = remember(filteredAccounts) {
+        val currentYm = YearMonth.now()
+        val nextYm = currentYm.plusMonths(1)
+        filteredAccounts.groupBy { item ->
+            when {
+                item.account.isSettled -> "Đã tất toán"
+                DateUtils.isMatured(item.account.maturityDate) -> "Đã đến hạn xử lý"
+                else -> {
+                    val ym = YearMonth.from(DateUtils.toLocalDate(item.account.maturityDate))
+                    when (ym) {
+                        currentYm -> "Tháng này (T${ym.monthValue}/${ym.year})"
+                        nextYm -> "Tháng sau (T${ym.monthValue}/${ym.year})"
+                        else -> "Tháng ${ym.monthValue}/${ym.year}"
+                    }
+                }
+            }
+        }.map { (title, list) ->
+            TimelineGroup(
+                title = title,
+                accounts = list,
+                totalPayout = list.sumOf { it.account.principalAmount + it.account.expectedInterest },
+                isUrgent = title == "Đã đến hạn xử lý"
+            )
+        }
+    }
+
+    LaunchedEffect(bankVaults.size) {
+        if (!initializedVaultCollapse && bankVaults.size > 3) {
+            collapsedVaults = bankVaults.drop(2).map { it.bankName }.toSet()
+            initializedVaultCollapse = true
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
     com.lyang.savings.ui.components.ThemedPageBackdrop(
         theme = com.lyang.savings.ui.components.PageBackdropTheme.ACCOUNTS
@@ -430,41 +485,24 @@ fun AllAccountsScreen(
                     }
                 }
             } else if (groupMode == GroupMode.BANK_VAULT) {
-                val bankVaults = filteredAccounts
-                    .groupBy { it.bank.shortName }
-                    .entries
-                    .sortedByDescending { entry -> entry.value.sumOf { it.account.principalAmount } }
+                bankVaults.forEach { vault ->
+                    val isExpanded = vault.bankName !in collapsedVaults
 
-                // Default: keep top 2 vaults expanded, collapse remaining vaults when there are many banks
-                if (!initializedVaultCollapse && bankVaults.size > 3) {
-                    collapsedVaults = bankVaults.drop(2).map { it.key }.toSet()
-                    initializedVaultCollapse = true
-                }
-
-                bankVaults.forEach { (bankName, bankAccounts) ->
-                    val isExpanded = bankName !in collapsedVaults
-                    val bankLogo = bankAccounts.firstOrNull()?.bank?.logoUrl
-                    val bankTotal = bankAccounts.sumOf { it.account.principalAmount }
-                    val bankInterest = bankAccounts.sumOf { it.account.expectedInterest }
-                    val weightedRate = if (bankTotal > 0) {
-                        bankAccounts.sumOf { it.account.principalAmount * it.account.interestRate } / bankTotal
-                    } else 0.0
-
-                    item(key = "vault_$bankName") {
+                    item(key = "vault_${vault.bankName}", contentType = "vault_header") {
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                             BankVaultHeaderCard(
-                                bankName = bankName,
-                                bankLogo = bankLogo,
-                                accountCount = bankAccounts.size,
-                                totalPrincipal = bankTotal,
-                                totalExpectedInterest = bankInterest,
-                                averageRate = weightedRate,
+                                bankName = vault.bankName,
+                                bankLogo = vault.bankLogo,
+                                accountCount = vault.accounts.size,
+                                totalPrincipal = vault.totalPrincipal,
+                                totalExpectedInterest = vault.totalExpectedInterest,
+                                averageRate = vault.averageRate,
                                 isExpanded = isExpanded,
                                 onToggle = {
                                     collapsedVaults = if (isExpanded) {
-                                        collapsedVaults + bankName
+                                        collapsedVaults + vault.bankName
                                     } else {
-                                        collapsedVaults - bankName
+                                        collapsedVaults - vault.bankName
                                     }
                                 }
                             )
@@ -473,57 +511,35 @@ fun AllAccountsScreen(
                     }
 
                     if (isExpanded) {
-                        items(bankAccounts, key = { it.account.id }) { accountWithBank ->
+                        items(
+                            items = vault.accounts,
+                            key = { it.account.id },
+                            contentType = { if (viewMode == ViewMode.CARD) "account_card" else "account_list" }
+                        ) { accountWithBank ->
                             Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                                AnimatedContent(
-                                    targetState = viewMode,
-                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                    label = "VaultViewMode"
-                                ) { mode ->
-                                    if (mode == ViewMode.CARD) {
-                                        SavingGoalItem(
-                                            data = accountWithBank,
-                                            onClick = { onAccountClick(accountWithBank.account.id) }
-                                        )
-                                    } else {
-                                        ListAccountItem(
-                                            data = accountWithBank,
-                                            onClick = { onAccountClick(accountWithBank.account.id) }
-                                        )
-                                    }
+                                if (viewMode == ViewMode.CARD) {
+                                    SavingGoalItem(
+                                        data = accountWithBank,
+                                        onClick = { onAccountClick(accountWithBank.account.id) }
+                                    )
+                                } else {
+                                    ListAccountItem(
+                                        data = accountWithBank,
+                                        onClick = { onAccountClick(accountWithBank.account.id) }
+                                    )
                                 }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                         }
-                        item(key = "vault_spacer_$bankName") {
+                        item(key = "vault_spacer_${vault.bankName}", contentType = "spacer") {
                             Spacer(modifier = Modifier.height(6.dp))
                         }
                     }
                 }
             } else {
                 // MATURITY_TIMELINE grouping
-                val currentYm = YearMonth.now()
-                val nextYm = currentYm.plusMonths(1)
-                val groupedTimeline = filteredAccounts.groupBy { item ->
-                    when {
-                        item.account.isSettled -> "Đã tất toán"
-                        DateUtils.isMatured(item.account.maturityDate) -> "Đã đến hạn xử lý"
-                        else -> {
-                            val ym = YearMonth.from(DateUtils.toLocalDate(item.account.maturityDate))
-                            when (ym) {
-                                currentYm -> "Tháng này (T${ym.monthValue}/${ym.year})"
-                                nextYm -> "Tháng sau (T${ym.monthValue}/${ym.year})"
-                                else -> "Tháng ${ym.monthValue}/${ym.year}"
-                            }
-                        }
-                    }
-                }
-
-                groupedTimeline.forEach { (bucketTitle, bucketAccounts) ->
-                    val bucketPayout = bucketAccounts.sumOf { it.account.principalAmount + it.account.expectedInterest }
-                    val isUrgent = bucketTitle == "Đã đến hạn xử lý"
-
-                    item(key = "timeline_$bucketTitle") {
+                groupedTimeline.forEach { bucket ->
+                    item(key = "timeline_${bucket.title}", contentType = "timeline_header") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -536,20 +552,20 @@ fun AllAccountsScreen(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .background(
-                                            if (isUrgent) Error else MaterialTheme.colorScheme.primary,
+                                            if (bucket.isUrgent) Error else MaterialTheme.colorScheme.primary,
                                             CircleShape
                                         )
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "$bucketTitle · ${bucketAccounts.size} sổ",
+                                    text = "${bucket.title} · ${bucket.accounts.size} sổ",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isUrgent) Error else MaterialTheme.colorScheme.onBackground
+                                    color = if (bucket.isUrgent) Error else MaterialTheme.colorScheme.onBackground
                                 )
                             }
                             Text(
-                                text = formatCompactAccountVnd(bucketPayout),
+                                text = formatCompactAccountVnd(bucket.totalPayout),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -557,29 +573,27 @@ fun AllAccountsScreen(
                         }
                     }
 
-                    items(bucketAccounts, key = { it.account.id }) { accountWithBank ->
+                    items(
+                        items = bucket.accounts,
+                        key = { it.account.id },
+                        contentType = { if (viewMode == ViewMode.CARD) "account_card" else "account_list" }
+                    ) { accountWithBank ->
                         Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                            AnimatedContent(
-                                targetState = viewMode,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "TimelineViewMode"
-                            ) { mode ->
-                                if (mode == ViewMode.CARD) {
-                                    SavingGoalItem(
-                                        data = accountWithBank,
-                                        onClick = { onAccountClick(accountWithBank.account.id) }
-                                    )
-                                } else {
-                                    ListAccountItem(
-                                        data = accountWithBank,
-                                        onClick = { onAccountClick(accountWithBank.account.id) }
-                                    )
-                                }
+                            if (viewMode == ViewMode.CARD) {
+                                SavingGoalItem(
+                                    data = accountWithBank,
+                                    onClick = { onAccountClick(accountWithBank.account.id) }
+                                )
+                            } else {
+                                ListAccountItem(
+                                    data = accountWithBank,
+                                    onClick = { onAccountClick(accountWithBank.account.id) }
+                                )
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                     }
-                    item(key = "timeline_spacer_$bucketTitle") {
+                    item(key = "timeline_spacer_${bucket.title}", contentType = "spacer") {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
                 }
@@ -929,6 +943,22 @@ private fun getAccountBankColor(shortName: String, isDark: Boolean = false): Col
     ) else color
 }
 
+private data class BankVaultGroup(
+    val bankName: String,
+    val bankLogo: String?,
+    val accounts: List<SavingAccountWithBank>,
+    val totalPrincipal: Double,
+    val totalExpectedInterest: Double,
+    val averageRate: Double
+)
+
+private data class TimelineGroup(
+    val title: String,
+    val accounts: List<SavingAccountWithBank>,
+    val totalPayout: Double,
+    val isUrgent: Boolean
+)
+
 @Composable
 private fun BankVaultHeaderCard(
     bankName: String,
@@ -940,8 +970,26 @@ private fun BankVaultHeaderCard(
     isExpanded: Boolean,
     onToggle: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isDark = isSystemInDarkTheme()
     val bankColor = remember(bankName, isDark) { getAccountBankColor(bankName, isDark) }
+    val vaultGradient = remember(bankColor, isDark) {
+        Brush.horizontalGradient(
+            colors = listOf(
+                bankColor.copy(alpha = if (isDark) 0.14f else 0.08f),
+                Color.Transparent
+            )
+        )
+    }
+    val logoRequest = remember(bankLogo, context) {
+        bankLogo?.takeIf { it.isNotBlank() }?.let { url ->
+            coil.request.ImageRequest.Builder(context)
+                .data(url)
+                .size(96)
+                .crossfade(false)
+                .build()
+        }
+    }
 
     Surface(
         onClick = onToggle,
@@ -956,20 +1004,12 @@ private fun BankVaultHeaderCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            bankColor.copy(alpha = if (isDark) 0.14f else 0.08f),
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(vaultGradient)
         ) {
-            // Subtle transparent bank logo watermark on vault header
-            if (!bankLogo.isNullOrBlank()) {
+            // Subtle downsampled transparent bank logo watermark on vault header
+            if (logoRequest != null) {
                 AsyncImage(
-                    model = bankLogo,
+                    model = logoRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     alpha = if (isDark) 0.09f else 0.07f,
@@ -998,9 +1038,9 @@ private fun BankVaultHeaderCard(
                         border = BorderStroke(1.dp, bankColor.copy(alpha = 0.25f))
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            if (!bankLogo.isNullOrBlank()) {
+                            if (logoRequest != null) {
                                 AsyncImage(
-                                    model = bankLogo,
+                                    model = logoRequest,
                                     contentDescription = bankName,
                                     modifier = Modifier.size(26.dp)
                                 )

@@ -87,12 +87,16 @@ fun DashboardScreen(
         viewModel.refreshProfile()
     }
 
-    val maturedAccounts = accounts.filter { !it.account.isSettled && DateUtils.isMatured(it.account.maturityDate) }
+    val maturedAccounts = remember(accounts) {
+        accounts.filter { !it.account.isSettled && DateUtils.isMatured(it.account.maturityDate) }
+    }
 
-    val topAccounts = accounts
-        .filter { !it.account.isSettled && !DateUtils.isMatured(it.account.maturityDate) }
-        .sortedBy { DateUtils.startOfDayMillis(it.account.maturityDate) }
-        .take(3)
+    val topAccounts = remember(accounts) {
+        accounts
+            .filter { !it.account.isSettled && !DateUtils.isMatured(it.account.maturityDate) }
+            .sortedBy { DateUtils.startOfDayMillis(it.account.maturityDate) }
+            .take(3)
+    }
 
     val heroBrush = remember {
         Brush.verticalGradient(
@@ -337,28 +341,6 @@ private fun EmeraldFullBleedHero(
     val formatter = remember { DecimalFormat("#,###") }
     val emeraldGlow = Color(0xFF34D399)
 
-    // Real-time live interest ticker (ticks every second)
-    var liveTickSeconds by remember(accruedInterest, dailyInterest) { mutableLongStateOf(0L) }
-    LaunchedEffect(accruedInterest, dailyInterest, hideBalance) {
-        if (dailyInterest > 0 && !hideBalance) {
-            while (true) {
-                kotlinx.coroutines.delay(1000L)
-                liveTickSeconds += 1L
-            }
-        }
-    }
-    val secondsToday = remember(liveTickSeconds) {
-        java.time.LocalTime.now().toSecondOfDay().toDouble()
-    }
-    val liveAccrued = remember(accruedInterest, dailyInterest, secondsToday) {
-        if (dailyInterest <= 0.0) accruedInterest
-        else accruedInterest + (dailyInterest * (secondsToday / 86400.0))
-    }
-    val pulseAlpha by animateFloatAsState(
-        targetValue = if (dailyInterest > 0 && liveTickSeconds % 2L == 1L) 0.35f else 1f,
-        animationSpec = tween(700),
-        label = "heroLivePulse"
-    )
     val animatedProgress by animateFloatAsState(
         targetValue = totalProgress.coerceIn(0f, 1f),
         animationSpec = tween(800, easing = EaseInOutQuart),
@@ -390,7 +372,7 @@ private fun EmeraldFullBleedHero(
                     Box(
                         modifier = Modifier
                             .size(7.dp)
-                            .background(emeraldGlow.copy(alpha = pulseAlpha), CircleShape)
+                            .background(emeraldGlow, CircleShape)
                     )
                     Spacer(modifier = Modifier.width(7.dp))
                     Text(
@@ -453,31 +435,13 @@ private fun EmeraldFullBleedHero(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Centered Live Interest Ticker Pill
-        Surface(
-            shape = CircleShape,
-            color = Color.White.copy(alpha = 0.11f),
-            border = BorderStroke(1.dp, emeraldGlow.copy(alpha = 0.3f))
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(emeraldGlow.copy(alpha = pulseAlpha), CircleShape)
-                )
-                Spacer(modifier = Modifier.width(7.dp))
-                Text(
-                    text = if (hideBalance) "Live: +•••••• đ"
-                    else "Live +${formatter.format(liveAccrued)} đ · +${formatCompactVnd(dailyInterest)}/ngày",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-            }
-        }
+        // Isolated Live Interest Ticker Pill (only this tiny pill recomposes on tick!)
+        LiveInterestTickerPill(
+            accruedInterest = accruedInterest,
+            dailyInterest = dailyInterest,
+            hideBalance = hideBalance,
+            emeraldGlow = emeraldGlow
+        )
 
         // Subtle progress bar under Live pill
         if (activeCount > 0) {
@@ -1880,16 +1844,118 @@ fun BankDistributionSection(
     }
 }
 
+private val SharedVndFormatter: ThreadLocal<DecimalFormat> = ThreadLocal.withInitial { DecimalFormat("#,###") }
+private val SharedShortDateFormatter: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy")
+
+@Composable
+private fun LiveInterestTickerPill(
+    accruedInterest: Double,
+    dailyInterest: Double,
+    hideBalance: Boolean,
+    emeraldGlow: Color
+) {
+    var liveTickSeconds by remember(accruedInterest, dailyInterest) { mutableLongStateOf(0L) }
+    LaunchedEffect(accruedInterest, dailyInterest, hideBalance) {
+        if (dailyInterest > 0 && !hideBalance) {
+            while (true) {
+                kotlinx.coroutines.delay(1500L)
+                liveTickSeconds += 1L
+            }
+        }
+    }
+    val secondsToday = remember(liveTickSeconds) {
+        java.time.LocalTime.now().toSecondOfDay().toDouble()
+    }
+    val liveAccrued = remember(accruedInterest, dailyInterest, secondsToday) {
+        if (dailyInterest <= 0.0) accruedInterest
+        else accruedInterest + (dailyInterest * (secondsToday / 86400.0))
+    }
+    val dotAlpha = if (dailyInterest > 0 && liveTickSeconds % 2L == 1L) 0.4f else 1f
+    val formattedLive = remember(liveAccrued) {
+        SharedVndFormatter.get()?.format(liveAccrued) ?: liveAccrued.toLong().toString()
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, emeraldGlow.copy(alpha = 0.3f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(emeraldGlow.copy(alpha = dotAlpha), CircleShape)
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = if (hideBalance) "Live: +•••••• đ"
+                else "Live +$formattedLive đ · +${formatCompactVnd(dailyInterest)}/ngày",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
+            )
+        }
+    }
+}
+
 @Composable
 fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
-    val formatter = remember { DecimalFormat("#,###") }
-    val dateFormatter = remember { SimpleDateFormat("dd/MM/yy", Locale("vi", "VN")) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val progress = DateUtils.calculateDayProgress(data.account.depositDate, data.account.maturityDate)
-    val remainingDays = DateUtils.remainingDaysUntil(data.account.maturityDate).coerceAtLeast(0L)
-    val isMatured = DateUtils.isMatured(data.account.maturityDate) && !data.account.isSettled
-    val bankColor = remember(data.bank.shortName, isMatured, isDark) {
-        if (isMatured) Error else getBankColor(data.bank.shortName, isDark)
+
+    val account = data.account
+    val bank = data.bank
+
+    val computed = remember(
+        account.depositDate,
+        account.maturityDate,
+        account.isSettled,
+        account.principalAmount,
+        account.expectedInterest
+    ) {
+        val progress = DateUtils.calculateDayProgress(account.depositDate, account.maturityDate)
+        val remainingDays = DateUtils.remainingDaysUntil(account.maturityDate).coerceAtLeast(0L)
+        val isMatured = remainingDays <= 0L && !account.isSettled
+        val fmt = SharedVndFormatter.get()
+        val principalStr = "${fmt?.format(account.principalAmount) ?: account.principalAmount.toLong()} đ"
+        val interestStr = "+${fmt?.format(account.expectedInterest) ?: account.expectedInterest.toLong()} đ lãi dự kiến"
+        val depositStr = DateUtils.toLocalDate(account.depositDate).format(SharedShortDateFormatter)
+        val maturityStr = DateUtils.toLocalDate(account.maturityDate).format(SharedShortDateFormatter)
+        AccountCardComputed(
+            progress = progress,
+            remainingDays = remainingDays,
+            isMatured = isMatured,
+            principalText = principalStr,
+            interestText = interestStr,
+            dateRangeText = "$depositStr → $maturityStr"
+        )
+    }
+
+    val bankColor = remember(bank.shortName, computed.isMatured, isDark) {
+        if (computed.isMatured) Error else getBankColor(bank.shortName, isDark)
+    }
+    val cardGradient = remember(bankColor, isDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                bankColor.copy(alpha = if (isDark) 0.11f else 0.055f),
+                Color.Transparent
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(620f, 340f)
+        )
+    }
+    val logoRequest = remember(bank.logoUrl, context) {
+        bank.logoUrl?.takeIf { it.isNotBlank() }?.let { url ->
+            coil.request.ImageRequest.Builder(context)
+                .data(url)
+                .size(128)
+                .crossfade(false)
+                .build()
+        }
     }
 
     Surface(
@@ -1899,36 +1965,26 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 1.dp,
-            color = if (isMatured) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+            color = if (computed.isMatured) MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
             else bankColor.copy(alpha = if (isDark) 0.24f else 0.16f)
         )
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            bankColor.copy(alpha = if (isDark) 0.11f else 0.055f),
-                            Color.Transparent
-                        ),
-                        start = Offset(0f, 0f),
-                        end = Offset(620f, 340f)
-                    )
-                )
+                .background(cardGradient)
         ) {
-            // Oversized Transparent Bank Logo Watermark Background
-            if (!data.bank.logoUrl.isNullOrBlank()) {
+            // Downsampled Transparent Bank Logo Watermark Background (128px cached bitmap)
+            if (logoRequest != null) {
                 AsyncImage(
-                    model = data.bank.logoUrl,
+                    model = logoRequest,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    alpha = if (isDark) 0.11f else 0.085f,
+                    alpha = if (isDark) 0.10f else 0.08f,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .size(132.dp)
-                        .offset(x = 18.dp, y = 16.dp)
+                        .size(124.dp)
+                        .offset(x = 16.dp, y = 14.dp)
                 )
             }
 
@@ -1954,8 +2010,8 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 AsyncImage(
-                                    model = data.bank.logoUrl,
-                                    contentDescription = data.bank.shortName,
+                                    model = logoRequest,
+                                    contentDescription = bank.shortName,
                                     modifier = Modifier.size(26.dp)
                                 )
                             }
@@ -1964,7 +2020,7 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                         Column {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = data.bank.shortName,
+                                    text = bank.shortName,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1975,7 +2031,7 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                                     color = bankColor.copy(alpha = 0.14f)
                                 ) {
                                     Text(
-                                        text = "${data.account.interestRate}% · ${data.account.termMonths}T",
+                                        text = "${account.interestRate}% · ${account.termMonths}T",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = bankColor,
@@ -1983,10 +2039,12 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                                     )
                                 }
                             }
-                            if (data.account.ownerName.isNotEmpty() || data.account.accountNumber.isNotEmpty()) {
-                                val meta = listOf(data.account.ownerName, data.account.accountNumber)
-                                    .filter { it.isNotBlank() }
-                                    .joinToString(" · ")
+                            if (account.ownerName.isNotEmpty() || account.accountNumber.isNotEmpty()) {
+                                val meta = remember(account.ownerName, account.accountNumber) {
+                                    listOf(account.ownerName, account.accountNumber)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" · ")
+                                }
                                 Text(
                                     text = meta,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1999,11 +2057,11 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                     }
 
                     val (badgeText, badgeBg, badgeFg) = when {
-                        data.account.isSettled -> Triple("Đã tất toán", Success.copy(alpha = 0.14f), Success)
-                        isMatured -> Triple("Đã đáo hạn", Error.copy(alpha = 0.14f), Error)
-                        remainingDays <= 7 -> Triple("Còn $remainingDays ngày", Error.copy(alpha = 0.12f), Error)
-                        remainingDays < 30 -> Triple("Còn $remainingDays ngày", Warning.copy(alpha = 0.15f), Warning)
-                        else -> Triple("Còn $remainingDays ngày", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
+                        account.isSettled -> Triple("Đã tất toán", Success.copy(alpha = 0.14f), Success)
+                        computed.isMatured -> Triple("Đã đáo hạn", Error.copy(alpha = 0.14f), Error)
+                        computed.remainingDays <= 7 -> Triple("Còn ${computed.remainingDays} ngày", Error.copy(alpha = 0.12f), Error)
+                        computed.remainingDays < 30 -> Triple("Còn ${computed.remainingDays} ngày", Warning.copy(alpha = 0.15f), Warning)
+                        else -> Triple("Còn ${computed.remainingDays} ngày", MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant)
                     }
 
                     Surface(
@@ -2023,7 +2081,7 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "${formatter.format(data.account.principalAmount)} đ",
+                    text = computed.principalText,
                     style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp),
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -2039,13 +2097,13 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "+${formatter.format(data.account.expectedInterest)} đ lãi dự kiến",
+                        text = computed.interestText,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "${dateFormatter.format(Date(data.account.depositDate))} → ${dateFormatter.format(Date(data.account.maturityDate))}",
+                        text = computed.dateRangeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2062,7 +2120,7 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(if (isMatured || data.account.isSettled) 1f else progress)
+                            .fillMaxWidth(if (computed.isMatured || account.isSettled) 1f else computed.progress)
                             .fillMaxHeight()
                             .clip(CircleShape)
                             .background(bankColor)
@@ -2072,6 +2130,15 @@ fun SavingGoalItem(data: SavingAccountWithBank, onClick: () -> Unit) {
         }
     }
 }
+
+private data class AccountCardComputed(
+    val progress: Float,
+    val remainingDays: Long,
+    val isMatured: Boolean,
+    val principalText: String,
+    val interestText: String,
+    val dateRangeText: String
+)
 
 private fun formatCompactVnd(amount: Double): String {
     return when {
