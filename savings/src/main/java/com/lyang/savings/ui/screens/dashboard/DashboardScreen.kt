@@ -1,7 +1,14 @@
 package com.lyang.savings.ui.screens.dashboard
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.EaseInOutQuart
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -1860,7 +1867,7 @@ private fun LiveInterestTickerPill(
     LaunchedEffect(accruedInterest, dailyInterest, hideBalance) {
         if (dailyInterest > 0 && !hideBalance) {
             while (true) {
-                kotlinx.coroutines.delay(1500L)
+                kotlinx.coroutines.delay(1000L)
                 liveTickSeconds += 1L
             }
         }
@@ -1872,33 +1879,127 @@ private fun LiveInterestTickerPill(
         if (dailyInterest <= 0.0) accruedInterest
         else accruedInterest + (dailyInterest * (secondsToday / 86400.0))
     }
-    val dotAlpha = if (dailyInterest > 0 && liveTickSeconds % 2L == 1L) 0.4f else 1f
+    val haloAlpha by animateFloatAsState(
+        targetValue = if (dailyInterest > 0 && liveTickSeconds % 2L == 1L) 0.14f else 0.36f,
+        animationSpec = tween(700),
+        label = "tickerHalo"
+    )
     val formattedLive = remember(liveAccrued) {
         SharedVndFormatter.get()?.format(liveAccrued) ?: liveAccrued.toLong().toString()
     }
 
     Surface(
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.11f),
-        border = BorderStroke(1.dp, emeraldGlow.copy(alpha = 0.3f))
+        color = Color(0xFF10B981).copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, emeraldGlow.copy(alpha = 0.34f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Glowing emerald pulse dot
             Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .background(emeraldGlow.copy(alpha = dotAlpha), CircleShape)
-            )
-            Spacer(modifier = Modifier.width(7.dp))
-            Text(
-                text = if (hideBalance) "Live: +•••••• đ"
-                else "Live +$formattedLive đ · +${formatCompactVnd(dailyInterest)}/ngày",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White
-            )
+                modifier = Modifier.size(14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .background(emeraldGlow.copy(alpha = haloAlpha), CircleShape)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(emeraldGlow, CircleShape)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            if (hideBalance) {
+                Text(
+                    text = "+•••••• đ",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            } else {
+                Text(
+                    text = "+",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = emeraldGlow
+                )
+                RollingOdometerText(
+                    text = formattedLive,
+                    color = Color.White
+                )
+                Text(
+                    text = " đ",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White.copy(alpha = 0.85f)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(12.dp)
+                        .background(Color.White.copy(alpha = 0.22f))
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = "+${formatCompactVnd(dailyInterest)}/ngày",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF6EE7B7)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RollingOdometerText(
+    text: String,
+    color: Color
+) {
+    val digitStyle = MaterialTheme.typography.labelLarge.copy(
+        fontWeight = FontWeight.Bold,
+        color = color,
+        fontFeatureSettings = "tnum"
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        text.forEachIndexed { index, ch ->
+            val keyFromRight = text.length - index
+            key(keyFromRight) {
+                if (ch.isDigit()) {
+                    AnimatedContent(
+                        targetState = ch,
+                        transitionSpec = {
+                            (slideInVertically(tween(340, easing = FastOutSlowInEasing)) { height -> height } +
+                                fadeIn(tween(220)))
+                                .togetherWith(
+                                    slideOutVertically(tween(340, easing = FastOutSlowInEasing)) { height -> -height } +
+                                        fadeOut(tween(180))
+                                )
+                        },
+                        label = "digitRoll_$keyFromRight"
+                    ) { digit ->
+                        Text(
+                            text = digit.toString(),
+                            style = digitStyle
+                        )
+                    }
+                } else {
+                    Text(
+                        text = ch.toString(),
+                        style = digitStyle
+                    )
+                }
+            }
         }
     }
 }

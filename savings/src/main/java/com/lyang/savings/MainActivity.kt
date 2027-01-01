@@ -167,14 +167,7 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                // Pager State for swiping between tabs
-                val pagerState = rememberPagerState { 4 }
-                val scope = rememberCoroutineScope()
-
-                // Sync NavController with Pager when swiping
-                LaunchedEffect(pagerState.currentPage) {
-                    // Just stay on "main" and update state if needed
-                }
+                var selectedTab by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
                 val contentScale by animateFloatAsState(
                     targetValue = if (isAppLocked.value) 0.93f else 1f,
@@ -205,36 +198,37 @@ class MainActivity : FragmentActivity() {
                         NavHost(
                             navController = navController, 
                             startDestination = startDest,
-                            enterTransition = { fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInHorizontally(initialOffsetX = { it / 12 }, animationSpec = tween(240, easing = FastOutSlowInEasing)) },
-                            exitTransition = { fadeOut(tween(200, easing = FastOutSlowInEasing)) },
-                            popEnterTransition = { fadeIn(tween(240, easing = FastOutSlowInEasing)) },
-                            popExitTransition = { fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(targetOffsetX = { it / 12 }, animationSpec = tween(220, easing = FastOutSlowInEasing)) }
+                            enterTransition = {
+                                fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                            },
+                            exitTransition = {
+                                fadeOut(tween(150, easing = FastOutSlowInEasing))
+                            },
+                            popEnterTransition = {
+                                fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.98f, animationSpec = tween(220, easing = FastOutSlowInEasing))
+                            },
+                            popExitTransition = {
+                                fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                    scaleOut(targetScale = 0.96f, animationSpec = tween(180, easing = FastOutSlowInEasing))
+                            }
                         ) {
                             composable("main") {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    beyondBoundsPageCount = 0,
+                                AnimatedContent(
+                                    targetState = selectedTab,
+                                    transitionSpec = {
+                                        (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                            scaleIn(initialScale = 0.965f, animationSpec = tween(220, easing = FastOutSlowInEasing)))
+                                            .togetherWith(fadeOut(tween(130, easing = FastOutSlowInEasing)))
+                                    },
                                     modifier = Modifier.fillMaxSize(),
-                                    userScrollEnabled = true
+                                    label = "mainTabFadeScale"
                                 ) { page ->
                                     when (page) {
                                         0 -> DashboardScreen(
-                                            onSeeAllClick = { 
-                                                scope.launch {
-                                                    pagerState.animateScrollToPage(
-                                                        page = 2,
-                                                        animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                                    )
-                                                }
-                                            },
-                                            onGoalsClick = {
-                                                scope.launch {
-                                                    pagerState.animateScrollToPage(
-                                                        page = 1,
-                                                        animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                                    )
-                                                }
-                                            },
+                                            onSeeAllClick = { selectedTab = 2 },
+                                            onGoalsClick = { selectedTab = 1 },
                                             onAddAccountClick = { navController.navigate("add_edit?accountId=-1") },
                                             onAccountClick = { id -> navController.navigate("add_edit?accountId=$id") }
                                         )
@@ -310,16 +304,11 @@ class MainActivity : FragmentActivity() {
                     if (showBottomBar) {
                         Box(modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter)) {
                             CustomBottomNavigation(
-                                currentRoute = if (currentRoute == "main") mainRoutes[pagerState.targetPage] else currentRoute,
+                                currentRoute = if (currentRoute == "main") mainRoutes[selectedTab] else currentRoute,
                                 onNavigate = { route ->
                                     val index = mainRoutes.indexOf(route)
-                                    if (index >= 0 && index != pagerState.currentPage) {
-                                        scope.launch {
-                                            pagerState.animateScrollToPage(
-                                                page = index,
-                                                animationSpec = tween(260, easing = FastOutSlowInEasing)
-                                            )
-                                        }
+                                    if (index >= 0 && index != selectedTab) {
+                                        selectedTab = index
                                     }
                                 }
                             )
