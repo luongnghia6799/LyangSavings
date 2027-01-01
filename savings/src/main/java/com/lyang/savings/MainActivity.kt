@@ -41,6 +41,8 @@ import com.lyang.savings.ui.screens.goals.GoalsScreen
 import com.lyang.savings.ui.screens.profile.MeScreen
 import com.lyang.savings.ui.screens.auth.LoginScreen
 import com.lyang.savings.ui.screens.auth.AppLockScreen
+import com.lyang.savings.ui.screens.splash.PreloadScreen
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.lyang.savings.utils.BiometricPromptManager
 import com.lyang.savings.ui.theme.LyangSavingsTheme
 import com.lyang.savings.ui.theme.appBackgroundBrush
@@ -85,15 +87,18 @@ class MainActivity : FragmentActivity() {
             val themeMode by viewModel.themeMode.collectAsState()
             val fontFamily by viewModel.fontFamily.collectAsState()
             val useBiometrics by viewModel.useBiometrics.collectAsState()
+            var showPreload by rememberSaveable { androidx.compose.runtime.mutableStateOf(true) }
 
-            // Notification Permission Request
+            // Notification Permission Request (after preload finishes)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { }
                 
-                LaunchedEffect(Unit) {
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                LaunchedEffect(showPreload) {
+                    if (!showPreload) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             }
 
@@ -152,8 +157,8 @@ class MainActivity : FragmentActivity() {
                     intent?.getStringExtra(com.lyang.savings.widget.SavingsSummaryWidget.EXTRA_OPEN_ROUTE)
                 }
                 var handledWidgetRoute by remember { androidx.compose.runtime.mutableStateOf(false) }
-                LaunchedEffect(isAppLocked.value, widgetRoute) {
-                    if (!isAppLocked.value && !handledWidgetRoute && !widgetRoute.isNullOrBlank()) {
+                LaunchedEffect(showPreload, isAppLocked.value, widgetRoute) {
+                    if (!showPreload && !isAppLocked.value && !handledWidgetRoute && !widgetRoute.isNullOrBlank()) {
                         if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser != null) {
                             handledWidgetRoute = true
                             intent?.removeExtra(com.lyang.savings.widget.SavingsSummaryWidget.EXTRA_OPEN_ROUTE)
@@ -322,7 +327,7 @@ class MainActivity : FragmentActivity() {
                     }
                     
                     AnimatedVisibility(
-                        visible = isAppLocked.value,
+                        visible = isAppLocked.value && !showPreload,
                         enter = fadeIn(tween(220)),
                         exit = fadeOut(tween(360, easing = FastOutSlowInEasing)) +
                             scaleOut(targetScale = 1.12f, animationSpec = tween(360, easing = FastOutSlowInEasing))
@@ -342,7 +347,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                     val updateToShow = pendingUpdate.value
-                    if (!isAppLocked.value && updateToShow != null) {
+                    if (!showPreload && !isAppLocked.value && updateToShow != null) {
                         com.lyang.savings.ui.components.AutoUpdateDialog(
                             updateInfo = updateToShow,
                             onDismiss = { pendingUpdate.value = null },
@@ -350,6 +355,17 @@ class MainActivity : FragmentActivity() {
                                 com.lyang.savings.utils.GitHubUpdateChecker.dismissUpdate(this@MainActivity, updateToShow)
                                 pendingUpdate.value = null
                             }
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = showPreload,
+                        enter = EnterTransition.None,
+                        exit = fadeOut(tween(340, easing = FastOutSlowInEasing)) +
+                            scaleOut(targetScale = 1.04f, animationSpec = tween(340, easing = FastOutSlowInEasing))
+                    ) {
+                        PreloadScreen(
+                            onFinished = { showPreload = false }
                         )
                     }
                 }
