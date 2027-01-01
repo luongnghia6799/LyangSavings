@@ -1,6 +1,7 @@
 package com.lyang.savings.ui.screens.accounts
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -17,12 +18,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,9 +43,14 @@ import com.lyang.savings.ui.theme.Success
 import com.lyang.savings.utils.DateUtils
 import java.text.DecimalFormat
 import java.text.SimpleDateFormat
+import java.time.YearMonth
 import java.util.*
 
 enum class ViewMode { CARD, LIST }
+enum class GroupMode(val label: String) {
+    BANK_VAULT("Két ngân hàng"),
+    MATURITY_TIMELINE("Theo đáo hạn")
+}
 enum class AccountStatusFilter(val label: String) {
     ALL("Tất cả"),
     ACTIVE("Đang gửi"),
@@ -57,12 +67,15 @@ fun AllAccountsScreen(
 ) {
     val accounts by viewModel.accounts.collectAsState()
     var viewMode by remember { mutableStateOf(ViewMode.CARD) }
+    var groupMode by remember { mutableStateOf(GroupMode.BANK_VAULT) }
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(AccountStatusFilter.ALL) }
     var selectedBank by remember { mutableStateOf<String?>(null) }
     var selectedOwner by remember { mutableStateOf<String?>(null) }
     var selectedMonth by remember { mutableIntStateOf(-1) }
     var activeSheet by remember { mutableStateOf(FilterSheetType.NONE) }
+    var collapsedVaults by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var initializedVaultCollapse by remember { mutableStateOf(false) }
 
     val uniqueBanks = remember(accounts) {
         accounts.asSequence().map { it.bank.shortName }.distinct().sorted().toList()
@@ -271,7 +284,111 @@ fun AllAccountsScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            // Live Filtered Summary Banner + Group Mode Switcher
+            if (filteredAccounts.isNotEmpty()) {
+                item {
+                    val summaryFormatter = remember { DecimalFormat("#,###") }
+                    val filteredPrincipal = remember(filteredAccounts) {
+                        filteredAccounts.sumOf { it.account.principalAmount }
+                    }
+                    val filteredInterest = remember(filteredAccounts) {
+                        filteredAccounts.sumOf { it.account.expectedInterest }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Filtered Live Totals Pill
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color(0xFF0A3A33),
+                            border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.25f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${filteredAccounts.size} sổ đang hiển thị",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    )
+                                    Text(
+                                        text = "${summaryFormatter.format(filteredPrincipal)} đ",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFF34D399).copy(alpha = 0.18f)
+                                ) {
+                                    Text(
+                                        text = "+${formatCompactAccountVnd(filteredInterest)} lãi",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF34D399),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Group Mode Switcher (Bank Vaults vs Maturity Timeline)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(3.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                GroupMode.entries.forEach { mode ->
+                                    val isSelected = groupMode == mode
+                                    Surface(
+                                        onClick = { groupMode = mode },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(11.dp),
+                                        color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
+                                        border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = mode.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
             }
 
             if (filteredAccounts.isEmpty()) {
@@ -312,28 +429,159 @@ fun AllAccountsScreen(
                         }
                     }
                 }
+            } else if (groupMode == GroupMode.BANK_VAULT) {
+                val bankVaults = filteredAccounts
+                    .groupBy { it.bank.shortName }
+                    .entries
+                    .sortedByDescending { entry -> entry.value.sumOf { it.account.principalAmount } }
+
+                // Default: keep top 2 vaults expanded, collapse remaining vaults when there are many banks
+                if (!initializedVaultCollapse && bankVaults.size > 3) {
+                    collapsedVaults = bankVaults.drop(2).map { it.key }.toSet()
+                    initializedVaultCollapse = true
+                }
+
+                bankVaults.forEach { (bankName, bankAccounts) ->
+                    val isExpanded = bankName !in collapsedVaults
+                    val bankLogo = bankAccounts.firstOrNull()?.bank?.logoUrl
+                    val bankTotal = bankAccounts.sumOf { it.account.principalAmount }
+                    val bankInterest = bankAccounts.sumOf { it.account.expectedInterest }
+                    val weightedRate = if (bankTotal > 0) {
+                        bankAccounts.sumOf { it.account.principalAmount * it.account.interestRate } / bankTotal
+                    } else 0.0
+
+                    item(key = "vault_$bankName") {
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            BankVaultHeaderCard(
+                                bankName = bankName,
+                                bankLogo = bankLogo,
+                                accountCount = bankAccounts.size,
+                                totalPrincipal = bankTotal,
+                                totalExpectedInterest = bankInterest,
+                                averageRate = weightedRate,
+                                isExpanded = isExpanded,
+                                onToggle = {
+                                    collapsedVaults = if (isExpanded) {
+                                        collapsedVaults + bankName
+                                    } else {
+                                        collapsedVaults - bankName
+                                    }
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(if (isExpanded) 10.dp else 12.dp))
+                    }
+
+                    if (isExpanded) {
+                        items(bankAccounts, key = { it.account.id }) { accountWithBank ->
+                            Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                                AnimatedContent(
+                                    targetState = viewMode,
+                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                    label = "VaultViewMode"
+                                ) { mode ->
+                                    if (mode == ViewMode.CARD) {
+                                        SavingGoalItem(
+                                            data = accountWithBank,
+                                            onClick = { onAccountClick(accountWithBank.account.id) }
+                                        )
+                                    } else {
+                                        ListAccountItem(
+                                            data = accountWithBank,
+                                            onClick = { onAccountClick(accountWithBank.account.id) }
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                        item(key = "vault_spacer_$bankName") {
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
+                    }
+                }
             } else {
-                items(filteredAccounts, key = { it.account.id }) { accountWithBank ->
-                    Box(modifier = Modifier.padding(horizontal = 20.dp)) {
-                        AnimatedContent(
-                            targetState = viewMode,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "ViewMode"
-                        ) { mode ->
-                            if (mode == ViewMode.CARD) {
-                                SavingGoalItem(
-                                    data = accountWithBank,
-                                    onClick = { onAccountClick(accountWithBank.account.id) }
-                                )
-                            } else {
-                                ListAccountItem(
-                                    data = accountWithBank,
-                                    onClick = { onAccountClick(accountWithBank.account.id) }
-                                )
+                // MATURITY_TIMELINE grouping
+                val currentYm = YearMonth.now()
+                val nextYm = currentYm.plusMonths(1)
+                val groupedTimeline = filteredAccounts.groupBy { item ->
+                    when {
+                        item.account.isSettled -> "Đã tất toán"
+                        DateUtils.isMatured(item.account.maturityDate) -> "Đã đến hạn xử lý"
+                        else -> {
+                            val ym = YearMonth.from(DateUtils.toLocalDate(item.account.maturityDate))
+                            when (ym) {
+                                currentYm -> "Tháng này (T${ym.monthValue}/${ym.year})"
+                                nextYm -> "Tháng sau (T${ym.monthValue}/${ym.year})"
+                                else -> "Tháng ${ym.monthValue}/${ym.year}"
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                groupedTimeline.forEach { (bucketTitle, bucketAccounts) ->
+                    val bucketPayout = bucketAccounts.sumOf { it.account.principalAmount + it.account.expectedInterest }
+                    val isUrgent = bucketTitle == "Đã đến hạn xử lý"
+
+                    item(key = "timeline_$bucketTitle") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 22.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(
+                                            if (isUrgent) Error else MaterialTheme.colorScheme.primary,
+                                            CircleShape
+                                        )
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "$bucketTitle · ${bucketAccounts.size} sổ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isUrgent) Error else MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                            Text(
+                                text = formatCompactAccountVnd(bucketPayout),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    items(bucketAccounts, key = { it.account.id }) { accountWithBank ->
+                        Box(modifier = Modifier.padding(horizontal = 20.dp)) {
+                            AnimatedContent(
+                                targetState = viewMode,
+                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                label = "TimelineViewMode"
+                            ) { mode ->
+                                if (mode == ViewMode.CARD) {
+                                    SavingGoalItem(
+                                        data = accountWithBank,
+                                        onClick = { onAccountClick(accountWithBank.account.id) }
+                                    )
+                                } else {
+                                    ListAccountItem(
+                                        data = accountWithBank,
+                                        onClick = { onAccountClick(accountWithBank.account.id) }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    item(key = "timeline_spacer_$bucketTitle") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                 }
             }
         }
@@ -680,3 +928,155 @@ private fun getAccountBankColor(shortName: String, isDark: Boolean = false): Col
         blue = (color.blue + 0.15f).coerceAtMost(1f)
     ) else color
 }
+
+@Composable
+private fun BankVaultHeaderCard(
+    bankName: String,
+    bankLogo: String?,
+    accountCount: Int,
+    totalPrincipal: Double,
+    totalExpectedInterest: Double,
+    averageRate: Double,
+    isExpanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val isDark = isSystemInDarkTheme()
+    val bankColor = remember(bankName, isDark) { getAccountBankColor(bankName, isDark) }
+
+    Surface(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isExpanded) bankColor.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            bankColor.copy(alpha = if (isDark) 0.14f else 0.08f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        ) {
+            // Subtle transparent bank logo watermark on vault header
+            if (!bankLogo.isNullOrBlank()) {
+                AsyncImage(
+                    model = bankLogo,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    alpha = if (isDark) 0.09f else 0.07f,
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .size(88.dp)
+                        .offset(x = 10.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        modifier = Modifier.size(40.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, bankColor.copy(alpha = 0.25f))
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (!bankLogo.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = bankLogo,
+                                    contentDescription = bankName,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            } else {
+                                Icon(
+                                    SolarIcons.Bank,
+                                    contentDescription = null,
+                                    tint = bankColor,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = bankName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = bankColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "$accountCount sổ",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = bankColor,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "TB ${String.format(Locale.US, "%.2f", averageRate)}%/năm · +${formatCompactAccountVnd(totalExpectedInterest)} lãi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = formatCompactAccountVnd(totalPrincipal),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Thu gọn" else "Mở rộng",
+                        tint = bankColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatCompactAccountVnd(amount: Double): String {
+    return when {
+        amount >= 1_000_000_000 -> String.format(Locale("vi", "VN"), "%.2f tỷ", amount / 1_000_000_000.0)
+        amount >= 1_000_000 -> String.format(Locale("vi", "VN"), "%.1f tr", amount / 1_000_000.0)
+        amount >= 1_000 -> String.format(Locale("vi", "VN"), "%.0f k", amount / 1_000.0)
+        else -> "${amount.toLong()} đ"
+    }
+}
+
