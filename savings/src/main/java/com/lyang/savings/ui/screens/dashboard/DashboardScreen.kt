@@ -1844,7 +1844,8 @@ fun BankDistributionSection(
     }
 }
 
-private val SharedVndFormatter: ThreadLocal<DecimalFormat> = ThreadLocal.withInitial { DecimalFormat("#,###") }
+private val SharedVndFormatter: java.lang.ThreadLocal<DecimalFormat> =
+    java.lang.ThreadLocal.withInitial { DecimalFormat("#,###") }
 private val SharedShortDateFormatter: java.time.format.DateTimeFormatter =
     java.time.format.DateTimeFormatter.ofPattern("dd/MM/yy")
 
